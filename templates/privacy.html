@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy | FB CRICKET</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+<header class="topbar">
+  <a class="brand" href="/">
+    <img src="{{ url_for('static', filename='images/fb-cricket-logo.png') }}" alt="FB CRICKET logo">
+    <span>
+      <b>FB CRICKET</b>
+      <small>YOUR CRICKET NEWS DESTINATION</small>
+    </span>
+  </a>
+
+  <button class="menu-toggle" id="menuToggle" aria-label="Open menu">☰</button>
+
+  <nav id="mainNav">
+    <a href="/">Home</a>
+    <a href="/#latest">Latest News</a>
+    <a href="/about">About</a>
+    <a href="/contact">Contact</a>
+  </nav>
+</header>
+
+<main>
+  <section class="section">
+    <div class="section-heading">
+      <div>
+        <span class="eyebrow">YOUR INFORMATION</span>
+        <h2>Privacy Policy</h2>
+      </div>
+    </div>
+
+    <h3>Introduction</h3>
+    <p>
+      Welcome to FB CRICKET. We respect the privacy of visitors
+      to our website.
+    </p>
+
+    <h3>Information and Server Logs</h3>
+    <p>
+      Our hosting provider may process basic technical information
+      such as browser requests and server logs to operate and
+      protect the website.
+    </p>
+
+    <h3>Third-Party Services</h3>
+    <p>
+      Our website may display cricket information provided by
+      external services. Those services may have their own
+      privacy policies and practices.
+    </p>
+
+    <h3>Policy Updates</h3>
+    <p>
+      This Privacy Policy may be updated when website features
+      or practices change.
+    </p>
+
+    <a class="primary-btn" href="/">Back to Home →</a>
+  </section>
+</main>
+
+<footer>
+  <div class="footer-brand">FB <span>CRICKET</span></div>
+  <p>Independent cricket news and stories.</p>
+  <div class="footer-links">
+    <a href="/about">About</a>
+    <a href="/contact">Contact</a>
+    <a href="/privacy">Privacy Policy</a>
+  </div>
+  <small>© 2027 FB CRICKET. All rights reserved.</small>
+</footer>
+
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>
