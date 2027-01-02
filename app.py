@@ -2,18 +2,44 @@
 import os
 import json
 import time
+import threading
 import urllib.request
 import urllib.parse
 
-from datetime import datetime, timezone, date
+from datetime import datetime, timezone
 from flask import Flask, render_template, jsonify, abort
+
 
 app = Flask(__name__)
 
 
 # ==================================================
-# CRICKET NEWS ARTICLES
-# Keep your existing article content here if different.
+# CONFIGURATION
+# ==================================================
+
+API_BASE = "https://api.cricapi.com/v1"
+
+LIVE_REFRESH_SECONDS = 3600          # 60 minutes
+MATCH_PAGE_REFRESH_SECONDS = 1800    # 30 minutes
+FULL_MATCH_SCAN_SECONDS = 86400      # 24 hours
+
+PAGE_SIZE = 25
+
+# Render's local filesystem is not guaranteed to survive
+# a redeployment. A persistent disk can be mounted and
+# CACHE_FILE can be set to its mount path.
+CACHE_FILE = os.environ.get(
+    "CACHE_FILE",
+    "/tmp/fb_cricket_cache.json"
+)
+
+cache_lock = threading.RLock()
+
+
+# ==================================================
+# NEWS ARTICLES
+# Keep your own article content here if you have
+# already edited these four sample articles.
 # ==================================================
 
 ARTICLES = [
@@ -57,45 +83,112 @@ ARTICLES = [
 
 
 # ==================================================
-# CACHE SETTINGS
+# CACHE DATA
 # ==================================================
 
-LIVE_CACHE = {
-    "time": 0,
-    "matches": []
-}
+def empty_cache():
+    return {
+        "live_matches": [],
+        "live_checked": 0,
 
-LIVE_CACHE_SECONDS = 60
+        # Published complete match list
+        "all_matches": [],
 
-ALL_MATCHES_CACHE = {
-    "time": 0,
-    "matches": []
-}
+        # Current page-by-page scan
+        "scan_matches": [],
+        "scan_offset": 0,
+        "scan_total": None,
+        "scan_active": False,
+        "scan_started": 0,
+        "scan_completed": 0,
+        "next_page_at": 0,
 
-# Full match list is refreshed every 12 hours.
-ALL_MATCHES_CACHE_SECONDS = 43200
+        "api_errors": {
+            "currentMatches": "",
+            "matches": ""
+        },
 
-API_ERRORS = {
-    "live": "",
-    "matches": ""
-}
+        "api_info": {}
+    }
+
+
+CACHE = empty_cache()
 
 
 # ==================================================
-# CRICAPI REQUEST
+# SAVE AND LOAD CACHE
+# ==================================================
+
+def save_cache():
+
+    try:
+        folder = os.path.dirname(CACHE_FILE)
+
+        if folder:
+            os.makedirs(folder, exist_ok=True)
+
+        temporary_file = CACHE_FILE + ".tmp"
+
+        with open(temporary_file, "w", encoding="utf-8") as file:
+            json.dump(CACHE, file)
+
+        os.replace(temporary_file, CACHE_FILE)
+
+    except Exception as error:
+        print("Cache save error:", error)
+
+
+def load_cache():
+
+    global CACHE
+
+    try:
+        if not os.path.exists(CACHE_FILE):
+            return
+
+        with open(CACHE_FILE, "r", encoding="utf-8") as file:
+            saved = json.load(file)
+
+        defaults = empty_cache()
+
+        for key in defaults:
+            if key in saved:
+                defaults[key] = saved[key]
+
+        CACHE = defaults
+
+        print("FB CRICKET cache loaded.")
+
+    except Exception as error:
+        print("Cache load error:", error)
+        CACHE = empty_cache()
+
+
+load_cache()
+
+
+# ==================================================
+# API KEY
 # ==================================================
 
 def get_api_key():
     return os.environ.get("CRICKET_API_KEY")
 
 
-def fetch_cricket_api(endpoint, offset=0):
+# ==================================================
+# API REQUEST
+# ==================================================
+
+def fetch_api(endpoint, offset=0):
 
     api_key = get_api_key()
 
     if not api_key:
-        API_ERRORS[endpoint] = "CRICKET_API_KEY is missing."
-        print("CRICKET_API_KEY environment variable is missing.")
+        error = "CRICKET_API_KEY is missing."
+
+        CACHE["api_errors"][endpoint] = error
+
+        print(error)
         return None
 
     params = urllib.parse.urlencode({
@@ -104,7 +197,8 @@ def fetch_cricket_api(endpoint, offset=0):
     })
 
     url = (
-        "https://api.cricapi.com/v1/"
+        API_BASE
+        + "/"
         + endpoint
         + "?"
         + params
@@ -112,44 +206,59 @@ def fetch_cricket_api(endpoint, offset=0):
 
     request = urllib.request.Request(
         url,
-        headers={"User-Agent": "FB-CRICKET"}
+        headers={
+            "User-Agent": "FB-CRICKET/1.0"
+        }
     )
 
     try:
+
         with urllib.request.urlopen(
             request,
             timeout=25
         ) as response:
 
-            data = json.loads(
+            result = json.loads(
                 response.read().decode("utf-8")
             )
 
-        if data.get("status") != "success":
+        if result.get("status") != "success":
+
             error = str(
-                data.get("reason")
-                or data.get("message")
-                or "API returned failure."
+                result.get("reason")
+                or result.get("message")
+                or "API returned an unsuccessful response."
             )
 
-            API_ERRORS[endpoint] = error
+            CACHE["api_errors"][endpoint] = error
+
             print("CricAPI error:", endpoint, error)
 
             return None
 
-        API_ERRORS[endpoint] = ""
-        return data
+        CACHE["api_errors"][endpoint] = ""
+
+        info = result.get("info") or {}
+
+        CACHE["api_info"][endpoint] = {
+            "hitsToday": info.get("hitsToday"),
+            "hitsLimit": info.get("hitsLimit"),
+            "totalRows": info.get("totalRows")
+        }
+
+        return result
 
     except Exception as error:
 
-        API_ERRORS[endpoint] = str(error)
-        print("CricAPI connection error:", endpoint, error)
+        CACHE["api_errors"][endpoint] = str(error)
+
+        print("API connection error:", endpoint, error)
 
         return None
 
 
 # ==================================================
-# COMMON MATCH HELPERS
+# MATCH HELPERS
 # ==================================================
 
 def api_bool(value):
@@ -182,7 +291,7 @@ def get_score_text(match):
     if isinstance(scores, dict):
         scores = [scores]
 
-    score_parts = []
+    output = []
 
     if isinstance(scores, list):
 
@@ -190,12 +299,6 @@ def get_score_text(match):
 
             if not isinstance(item, dict):
                 continue
-
-            team = (
-                item.get("inning")
-                or item.get("team")
-                or ""
-            )
 
             runs = item.get("r")
             wickets = item.get("w")
@@ -212,14 +315,18 @@ def get_score_text(match):
             if overs is not None:
                 score += " (" + str(overs) + " ov)"
 
-            if team:
-                score_parts.append(
-                    str(team) + ": " + score
-                )
-            else:
-                score_parts.append(score)
+            inning = (
+                item.get("inning")
+                or item.get("team")
+                or ""
+            )
 
-    return " | ".join(score_parts) or "Score unavailable"
+            if inning:
+                output.append(str(inning) + ": " + score)
+            else:
+                output.append(score)
+
+    return " | ".join(output) or "Score unavailable"
 
 
 def get_match_datetime(match):
@@ -248,16 +355,16 @@ def get_match_datetime(match):
         return None
 
 
-def is_completed_match(match):
+def is_completed(match):
 
     if api_bool(match.get("matchEnded")):
         return True
 
     status = str(
         match.get("status") or ""
-    ).strip().lower()
+    ).lower().strip()
 
-    completed_words = [
+    words = [
         "won by",
         "draw",
         "drawn",
@@ -273,25 +380,23 @@ def is_completed_match(match):
         "forfeited"
     ]
 
-    return any(
-        word in status
-        for word in completed_words
-    )
+    return any(word in status for word in words)
 
 
-def is_started_match(match):
+def is_live(match):
 
-    if is_completed_match(match):
+    if is_completed(match):
         return False
 
-    if api_bool(match.get("matchStarted")):
-        return True
+    if "matchStarted" in match:
+        if not api_bool(match.get("matchStarted")):
+            return False
 
     status = str(
         match.get("status") or ""
-    ).strip().lower()
+    ).lower().strip()
 
-    not_started_words = [
+    not_started = [
         "upcoming",
         "scheduled",
         "not started",
@@ -299,15 +404,37 @@ def is_started_match(match):
         "will start"
     ]
 
-    if any(word in status for word in not_started_words):
+    if any(word in status for word in not_started):
         return False
 
-    match_datetime = get_match_datetime(match)
+    if api_bool(match.get("matchStarted")):
+        return True
 
-    if match_datetime is None:
+    live_words = [
+        "live",
+        "in progress",
+        "innings",
+        "need ",
+        "require "
+    ]
+
+    return any(word in status for word in live_words)
+
+
+def is_upcoming(match):
+
+    if is_completed(match):
         return False
 
-    return match_datetime <= datetime.now(timezone.utc)
+    if api_bool(match.get("matchStarted")):
+        return False
+
+    match_date = get_match_datetime(match)
+
+    if match_date is None:
+        return False
+
+    return match_date > datetime.now(timezone.utc)
 
 
 def format_match(match, state):
@@ -326,157 +453,219 @@ def format_match(match, state):
 
 
 # ==================================================
-# LIVE MATCHES
-# Uses currentMatches endpoint.
+# REFRESH LIVE MATCHES
+# One API request at most every 60 minutes.
 # ==================================================
+
+def refresh_live_matches():
+
+    with cache_lock:
+
+        now = time.time()
+
+        if now - CACHE["live_checked"] < LIVE_REFRESH_SECONDS:
+            return
+
+        # Mark checked before requesting, so visitors
+        # cannot trigger repeated API calls.
+        CACHE["live_checked"] = now
+        save_cache()
+
+        data = fetch_api("currentMatches", 0)
+
+        if data is None:
+            save_cache()
+            return
+
+        matches = data.get("data") or []
+
+        if not isinstance(matches, list):
+            return
+
+        live = []
+
+        for match in matches:
+
+            if not isinstance(match, dict):
+                continue
+
+            if is_live(match):
+                live.append(
+                    format_match(match, "LIVE")
+                )
+
+        CACHE["live_matches"] = live
+
+        save_cache()
+
+        print("Live matches updated:", len(live))
+
 
 def get_live_matches():
 
-    now = time.time()
+    refresh_live_matches()
 
-    if now - LIVE_CACHE["time"] < LIVE_CACHE_SECONDS:
-        return LIVE_CACHE["matches"]
-
-    data = fetch_cricket_api("currentMatches", 0)
-
-    if data is None:
-        return LIVE_CACHE["matches"]
-
-    api_matches = data.get("data") or []
-
-    live_matches = []
-
-    for match in api_matches:
-
-        if not isinstance(match, dict):
-            continue
-
-        if is_completed_match(match):
-            continue
-
-        if not is_started_match(match):
-            continue
-
-        live_matches.append(
-            format_match(match, "LIVE")
-        )
-
-    LIVE_CACHE["matches"] = live_matches
-    LIVE_CACHE["time"] = now
-
-    print("Live matches:", len(live_matches))
-
-    return live_matches
+    return CACHE["live_matches"]
 
 
 # ==================================================
-# FETCH ALL MATCHES WITH PAGINATION
-# Used by results and upcoming matches.
+# REFRESH ONE PAGE OF ALL MATCHES
+#
+# Only one page every 30 minutes.
+# This prevents a large burst of API requests.
 # ==================================================
 
-def get_all_matches():
+def refresh_match_page():
 
-    now = time.time()
+    with cache_lock:
 
-    if (
-        now - ALL_MATCHES_CACHE["time"]
-        < ALL_MATCHES_CACHE_SECONDS
-    ):
-        return ALL_MATCHES_CACHE["matches"]
+        now = time.time()
 
-    all_matches = []
-    offset = 0
-    page_size = 25
-    total_rows = None
-    complete_scan = False
+        # Start a new full scan after 24 hours.
+        if (
+            not CACHE["scan_active"]
+            and now - CACHE["scan_completed"] >= FULL_MATCH_SCAN_SECONDS
+        ):
 
-    while True:
+            CACHE["scan_matches"] = []
+            CACHE["scan_offset"] = 0
+            CACHE["scan_total"] = None
+            CACHE["scan_active"] = True
+            CACHE["scan_started"] = now
+            CACHE["next_page_at"] = 0
 
-        data = fetch_cricket_api(
-            "matches",
-            offset
-        )
+            save_cache()
+
+        if not CACHE["scan_active"]:
+            return
+
+        if now < CACHE["next_page_at"]:
+            return
+
+        offset = CACHE["scan_offset"]
+
+        # Delay the next attempt even if the provider
+        # returns an error. Visitors cannot retry rapidly.
+        CACHE["next_page_at"] = now + MATCH_PAGE_REFRESH_SECONDS
+
+        save_cache()
+
+        data = fetch_api("matches", offset)
 
         if data is None:
-            print(
-                "Match list request failed at offset:",
-                offset
-            )
-            break
+
+            save_cache()
+            return
 
         page = data.get("data") or []
 
         if not isinstance(page, list):
-            print("Unexpected match list response.")
-            break
 
-        if not page:
-            complete_scan = True
-            break
+            CACHE["api_errors"]["matches"] = (
+                "Unexpected match-list response."
+            )
 
-        all_matches.extend(page)
+            save_cache()
+            return
 
         info = data.get("info") or {}
 
         if info.get("totalRows") is not None:
 
             try:
-                total_rows = int(info["totalRows"])
+                CACHE["scan_total"] = int(info["totalRows"])
             except (ValueError, TypeError):
-                total_rows = None
+                pass
 
-        offset += len(page)
+        # Empty page means the scan has finished.
+        if not page:
 
-        if total_rows is not None:
+            CACHE["all_matches"] = CACHE["scan_matches"]
 
-            if offset >= total_rows:
-                complete_scan = True
-                break
+            CACHE["scan_active"] = False
+            CACHE["scan_completed"] = now
 
-        elif len(page) < page_size:
+            save_cache()
 
-            complete_scan = True
-            break
+            print("Match-list scan completed.")
 
-    # Do not replace good cached data with a partial scan.
-    if not complete_scan:
+            return
 
-        print("Full match-list scan was incomplete.")
+        existing_ids = {
+            item.get("id")
+            for item in CACHE["scan_matches"]
+            if item.get("id")
+        }
 
-        return ALL_MATCHES_CACHE["matches"]
+        for match in page:
 
-    # Remove duplicate match IDs.
-    unique_matches = []
-    seen_ids = set()
+            if not isinstance(match, dict):
+                continue
 
-    for match in all_matches:
+            match_id = match.get("id")
 
-        if not isinstance(match, dict):
-            continue
+            if match_id and match_id in existing_ids:
+                continue
 
-        match_id = match.get("id")
+            CACHE["scan_matches"].append(match)
 
-        if match_id and match_id in seen_ids:
-            continue
+            if match_id:
+                existing_ids.add(match_id)
 
-        if match_id:
-            seen_ids.add(match_id)
+        CACHE["scan_offset"] += len(page)
 
-        unique_matches.append(match)
+        total = CACHE["scan_total"]
 
-    ALL_MATCHES_CACHE["matches"] = unique_matches
-    ALL_MATCHES_CACHE["time"] = now
+        finished = False
 
-    print(
-        "Total match records loaded:",
-        len(unique_matches)
-    )
+        if total is not None:
 
-    return unique_matches
+            if CACHE["scan_offset"] >= total:
+                finished = True
+
+        elif len(page) < PAGE_SIZE:
+            finished = True
+
+        if finished:
+
+            CACHE["all_matches"] = CACHE["scan_matches"]
+
+            CACHE["scan_active"] = False
+            CACHE["scan_completed"] = now
+
+            print(
+                "Full match list completed:",
+                len(CACHE["all_matches"])
+            )
+
+        else:
+
+            print(
+                "Match history page loaded. Offset:",
+                CACHE["scan_offset"]
+            )
+
+        save_cache()
 
 
 # ==================================================
-# ALL COMPLETED MATCH RESULTS
+# GET MATCH DATABASE
+# ==================================================
+
+def get_all_matches():
+
+    refresh_match_page()
+
+    # During the first scan, use partial data only if
+    # there is no previously completed database.
+    if CACHE["all_matches"]:
+        return CACHE["all_matches"]
+
+    return CACHE["scan_matches"]
+
+
+# ==================================================
+# COMPLETED MATCH RESULTS
 # ==================================================
 
 def get_match_results():
@@ -487,7 +676,10 @@ def get_match_results():
 
     for match in all_matches:
 
-        if not is_completed_match(match):
+        if not isinstance(match, dict):
+            continue
+
+        if not is_completed(match):
             continue
 
         results.append(
@@ -516,22 +708,12 @@ def get_upcoming_matches():
 
     upcoming = []
 
-    now = datetime.now(timezone.utc)
-
     for match in all_matches:
 
-        if is_completed_match(match):
+        if not isinstance(match, dict):
             continue
 
-        if api_bool(match.get("matchStarted")):
-            continue
-
-        match_datetime = get_match_datetime(match)
-
-        if match_datetime is None:
-            continue
-
-        if match_datetime <= now:
+        if not is_upcoming(match):
             continue
 
         upcoming.append(
@@ -608,19 +790,51 @@ def api_upcoming_matches():
 
 
 # ==================================================
-# API DIAGNOSTICS
+# API STATUS
 # ==================================================
 
 @app.route("/api/status")
 def api_status():
 
+    matches = get_all_matches()
+
     return jsonify({
+
         "website": "FB CRICKET",
+
         "api_key_configured": bool(get_api_key()),
-        "live_matches": len(get_live_matches()),
-        "completed_matches": len(get_match_results()),
-        "upcoming_matches": len(get_upcoming_matches()),
-        "api_errors": API_ERRORS
+
+        "live_matches": len(CACHE["live_matches"]),
+
+        "completed_matches": len([
+            match for match in matches
+            if is_completed(match)
+        ]),
+
+        "upcoming_matches": len([
+            match for match in matches
+            if is_upcoming(match)
+        ]),
+
+        "total_match_records": len(matches),
+
+        "history_scan_active": CACHE["scan_active"],
+
+        "history_scan_offset": CACHE["scan_offset"],
+
+        "history_total_rows": CACHE["scan_total"],
+
+        "history_scan_completed": CACHE["scan_completed"],
+
+        "next_history_page_in_seconds": max(
+            0,
+            int(CACHE["next_page_at"] - time.time())
+        ),
+
+        "api_info": CACHE["api_info"],
+
+        "api_errors": CACHE["api_errors"]
+
     })
 
 
@@ -701,17 +915,5 @@ def health():
 
 
 # ==================================================
-# START FLASK
-# ==================================================
-
-if __name__ == "__main__":
-
-    port = int(
-        os.environ.get("PORT", 5000)
-    )
-
-    app.run(
-        host="0.0.0.0",
-        port=port,
-        debug=False
-    )
+# START APPLICATION
+# =============================================
