@@ -4,7 +4,6 @@ import json
 import time
 import urllib.request
 import urllib.parse
-
 from datetime import datetime, timezone
 
 from flask import Flask, render_template, jsonify, abort
@@ -12,168 +11,134 @@ from flask import Flask, render_template, jsonify, abort
 app = Flask(__name__)
 
 
-# ---------------------------------
+# ==================================================
 # CRICKET NEWS ARTICLES
-# ---------------------------------
+# ==================================================
 
 ARTICLES = [
     {
         "id": 1,
         "category": "INDIA",
-        "date": "30 Dec 2026",
-        "title": "India cricket: the latest team news and match updates",
-        "summary": "Follow team news, selection updates and match reports from Indian cricket.",
-        "image": "https://images.unsplash.com/photo-1531415074968-036ba1b575da?auto=format&fit=crop&w=1200&q=80",
-        "body": "This is a starter article for FB CRICKET. Replace this with your own verified reporting."
+        "title": "India Cricket: Latest Team News",
+        "date": "2027-01-02",
+        "summary": "Latest updates, team news and important developments from Indian cricket.",
+        "image": "https://images.unsplash.com/photo-1531415074968-036ba1b575da",
+        "body": """
+        Follow the latest developments from Indian cricket.
+        This section covers team news, match updates, player performances
+        and important developments from international cricket.
+        """
     },
     {
         "id": 2,
         "category": "IPL",
-        "date": "30 Dec 2026",
-        "title": "IPL watch: squad news, team plans and tournament stories",
-        "summary": "Your destination for IPL team updates and tournament coverage.",
-        "image": "https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?auto=format&fit=crop&w=1200&q=80",
-        "body": "Verify all player, team and schedule information before publishing."
+        "title": "IPL Cricket Watch",
+        "date": "2027-01-02",
+        "summary": "Follow IPL teams, players, tournament news and important updates.",
+        "image": "https://images.unsplash.com/photo-1540747913346-19e32dc3e97e",
+        "body": """
+        Get the latest IPL news, team updates, player performances
+        and tournament developments.
+        """
     },
     {
         "id": 3,
         "category": "INTERNATIONAL",
-        "date": "29 Dec 2026",
-        "title": "International cricket round-up",
-        "summary": "Catch up on international cricket news and performances.",
-        "image": "https://images.unsplash.com/photo-1531415074968-036ba1b575da?auto=format&fit=crop&w=1200&q=80",
-        "body": "Add your own verified international cricket report here."
+        "title": "International Cricket Round-up",
+        "date": "2027-01-02",
+        "summary": "International cricket news, series updates and match reports.",
+        "image": "https://images.unsplash.com/photo-1531415074968-036ba1b575da",
+        "body": """
+        Stay updated with international cricket.
+        Read about major cricket series, teams, match reports
+        and performances from around the world.
+        """
     },
     {
         "id": 4,
         "category": "FEATURES",
-        "date": "28 Dec 2026",
-        "title": "Players to watch",
-        "summary": "Profiles and explainers on players shaping the game.",
-        "image": "https://images.unsplash.com/photo-1512719994953-eabf50895df7?auto=format&fit=crop&w=1200&q=80",
-        "body": "Create an original player feature with accurate statistics."
+        "title": "Players to Watch",
+        "date": "2027-01-02",
+        "summary": "Discover players and performances attracting attention in cricket.",
+        "image": "https://images.unsplash.com/photo-1540747913346-19e32dc3e97e",
+        "body": """
+        Discover players to watch, interesting performances
+        and important stories from the cricket world.
+        """
     }
 ]
 
 
-# ---------------------------------
+# ==================================================
 # CACHE SETTINGS
-# ---------------------------------
+# ==================================================
 
-CACHE = {"time": 0, "matches": []}
-CACHE_SECONDS = 900
+CACHE = {
+    "time": 0,
+    "matches": []
+}
 
-UPCOMING_CACHE = {"time": 0, "matches": []}
+CACHE_SECONDS = 60
+
+RESULTS_CACHE = {
+    "time": 0,
+    "matches": []
+}
+
+# Completed results are refreshed every 12 hours.
+RESULTS_CACHE_SECONDS = 43200
+
+UPCOMING_CACHE = {
+    "time": 0,
+    "matches": []
+}
+
 UPCOMING_CACHE_SECONDS = 1800
 
 
-# ---------------------------------
-# UPCOMING FIXTURE FALLBACK
-# ---------------------------------
+# ==================================================
+# API HELPERS
+# ==================================================
 
-FALLBACK_FIXTURES = [
-    {
-        "teams": "India vs Zimbabwe",
-        "event": "1st ODI",
-        "date": "3 Jan 2027",
-        "dateTimeGMT": "2027-01-03T08:30:00+00:00",
-        "venue": "Eden Gardens, Kolkata",
-        "status": "Match not started"
-    },
-    {
-        "teams": "South Africa vs England",
-        "event": "3rd Test",
-        "date": "3 Jan 2027",
-        "dateTimeGMT": "2027-01-03T08:30:00+00:00",
-        "venue": "Newlands, Cape Town",
-        "status": "Match not started"
-    },
-    {
-        "teams": "Australia vs New Zealand",
-        "event": "4th Test",
-        "date": "4 Jan 2027",
-        "dateTimeGMT": "2027-01-03T23:30:00+00:00",
-        "venue": "Sydney Cricket Ground, Sydney",
-        "status": "Match not started"
-    },
-    {
-        "teams": "India vs Zimbabwe",
-        "event": "2nd ODI",
-        "date": "6 Jan 2027",
-        "dateTimeGMT": "2027-01-06T08:30:00+00:00",
-        "venue": "Rajiv Gandhi International Stadium, Hyderabad",
-        "status": "Match not started"
-    },
-    {
-        "teams": "India vs Zimbabwe",
-        "event": "3rd ODI",
-        "date": "9 Jan 2027",
-        "dateTimeGMT": "2027-01-09T08:30:00+00:00",
-        "venue": "Wankhede Stadium, Mumbai",
-        "status": "Match not started"
-    },
-    {
-        "teams": "South Africa vs England",
-        "event": "1st ODI",
-        "date": "10 Jan 2027",
-        "dateTimeGMT": "2027-01-10T08:00:00+00:00",
-        "venue": "Boland Park, Paarl",
-        "status": "Match not started"
-    },
-    {
-        "teams": "South Africa vs England",
-        "event": "2nd ODI",
-        "date": "13 Jan 2027",
-        "dateTimeGMT": "2027-01-13T11:30:00+00:00",
-        "venue": "Mangaung Oval, Bloemfontein",
-        "status": "Match not started"
-    },
-    {
-        "teams": "South Africa vs England",
-        "event": "3rd ODI",
-        "date": "15 Jan 2027",
-        "dateTimeGMT": "2027-01-15T08:00:00+00:00",
-        "venue": "Mangaung Oval, Bloemfontein",
-        "status": "Match not started"
-    },
-    {
-        "teams": "New Zealand vs Sri Lanka",
-        "event": "1st ODI",
-        "date": "16 Jan 2027",
-        "dateTimeGMT": "2027-01-16T02:00:00+00:00",
-        "venue": "McLean Park, Napier",
-        "status": "Match not started"
-    },
-    {
-        "teams": "New Zealand vs Sri Lanka",
-        "event": "2nd ODI",
-        "date": "19 Jan 2027",
-        "dateTimeGMT": "2027-01-19T02:00:00+00:00",
-        "venue": "Basin Reserve, Wellington",
-        "status": "Match not started"
-    },
-    {
-        "teams": "India vs Australia",
-        "event": "1st Test",
-        "date": "21 Jan 2027",
-        "dateTimeGMT": "2027-01-21T04:00:00+00:00",
-        "venue": "Vidarbha Cricket Association Stadium, Nagpur",
-        "status": "Match not started"
-    },
-    {
-        "teams": "New Zealand vs Sri Lanka",
-        "event": "3rd ODI",
-        "date": "22 Jan 2027",
-        "dateTimeGMT": "2027-01-22T02:00:00+00:00",
-        "venue": "University Oval, Dunedin",
-        "status": "Match not started"
-    }
-]
+def get_api_key():
+    return os.environ.get("CRICKET_API_KEY")
 
 
-# ---------------------------------
-# HELPER FUNCTIONS
-# ---------------------------------
+def fetch_cricket_api(endpoint, offset=0):
+    api_key = get_api_key()
+
+    if not api_key:
+        print("ERROR: CRICKET_API_KEY environment variable is missing.")
+        return None
+
+    params = urllib.parse.urlencode({
+        "apikey": api_key,
+        "offset": offset
+    })
+
+    url = f"https://api.cricapi.com/v1/{endpoint}?{params}"
+
+    request = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "FB-CRICKET/1.0"
+        }
+    )
+
+    try:
+        with urllib.request.urlopen(request, timeout=25) as response:
+            data = json.loads(response.read().decode("utf-8"))
+
+        if data.get("status") != "success":
+            print("CricAPI error:", data.get("reason", data))
+            return None
+
+        return data
+
+    except Exception as error:
+        print(f"CricAPI request failed ({endpoint}):", error)
+        return None
+
 
 def api_bool(value):
     return value is True or str(value).strip().lower() in (
@@ -181,398 +146,462 @@ def api_bool(value):
     )
 
 
-def parse_match_date(value):
-    if not value:
+def get_teams(match):
+    teams = match.get("teams") or []
+
+    if teams:
+        return teams
+
+    team_info = match.get("teamInfo") or []
+
+    return [
+        team.get("name", "")
+        for team in team_info
+        if isinstance(team, dict)
+    ]
+
+
+def get_score_text(match):
+    scores = match.get("score") or []
+
+    if isinstance(scores, dict):
+        scores = [scores]
+
+    score_parts = []
+
+    if isinstance(scores, list):
+        for item in scores:
+            if not isinstance(item, dict):
+                continue
+
+            team = (
+                item.get("inning")
+                or item.get("team")
+                or ""
+            )
+
+            runs = item.get("r")
+            wickets = item.get("w")
+            overs = item.get("o")
+
+            if runs is None:
+                continue
+
+            score = str(runs)
+
+            if wickets is not None:
+                score += "/" + str(wickets)
+
+            if overs is not None:
+                score += " (" + str(overs) + " ov)"
+
+            if team:
+                score_parts.append(str(team) + ": " + score)
+            else:
+                score_parts.append(score)
+
+    return " | ".join(score_parts) or "Score unavailable"
+
+
+def is_completed_match(match):
+    if api_bool(match.get("matchEnded")):
+        return True
+
+    status = str(match.get("status") or "").strip().lower()
+
+    completed_phrases = [
+        "won by",
+        "draw",
+        "drawn",
+        "no result",
+        "abandoned",
+        "cancelled",
+        "canceled",
+        "match tied",
+        "tied",
+        "innings victory",
+        "conceded",
+        "forfeited",
+        "match completed",
+        "match ended"
+    ]
+
+    return any(phrase in status for phrase in completed_phrases)
+
+
+def parse_match_date(match):
+    date_value = (
+        match.get("dateTimeGMT")
+        or match.get("date")
+        or ""
+    )
+
+    if not date_value:
         return None
 
     try:
-        date_text = str(value).strip()
+        value = str(date_value).replace("Z", "+00:00")
+        parsed = datetime.fromisoformat(value)
 
-        if date_text.endswith("Z"):
-            date_text = date_text[:-1] + "+00:00"
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
 
-        match_time = datetime.fromisoformat(date_text)
-
-        if match_time.tzinfo is None:
-            match_time = match_time.replace(tzinfo=timezone.utc)
-
-        return match_time.astimezone(timezone.utc)
+        return parsed
 
     except (ValueError, TypeError):
         return None
 
 
-# ---------------------------------
-# FETCH LIVE AND COMPLETED MATCHES
-# ---------------------------------
-
-def get_all_matches():
-
-    if time.time() - CACHE["time"] < CACHE_SECONDS:
-        return CACHE["matches"]
-
-    api_key = os.environ.get("CRICKET_API_KEY")
-
-    if not api_key:
-        app.logger.error("CRICKET_API_KEY is missing")
-        return CACHE["matches"]
-
-    try:
-        params = urllib.parse.urlencode({
-            "apikey": api_key,
-            "offset": 0
-        })
-
-        url = "https://api.cricapi.com/v1/currentMatches?" + params
-
-        request = urllib.request.Request(
-            url,
-            headers={"User-Agent": "FB-CRICKET/1.0"}
-        )
-
-        with urllib.request.urlopen(request, timeout=15) as response:
-            result = json.loads(response.read().decode("utf-8"))
-
-        if result.get("status") != "success":
-            app.logger.error("Cricket API error: %s", result)
-            return CACHE["matches"]
-
-        matches = []
-
-        for item in result.get("data", []):
-
-            scores = item.get("score") or []
-            score_text = []
-
-            for inning in scores:
-
-                team = inning.get("inning", inning.get("Team", ""))
-                runs = inning.get("r", inning.get("Runs", 0))
-                wickets = inning.get("w", inning.get("Wickets", 0))
-                overs = inning.get("o", inning.get("Overs", ""))
-
-                score_text.append(
-                    f"{team}: {runs}/{wickets} ({overs} overs)"
-                )
-
-            teams = item.get("teams") or []
-
-            team_text = (
-                " vs ".join(teams)
-                if teams
-                else item.get("name", "Cricket match")
-            )
-
-            started = api_bool(item.get("matchStarted"))
-            ended = api_bool(item.get("matchEnded"))
-
-            status_text = str(item.get("status", "")).lower()
-
-            result_words = (
-                "won by",
-                "draw",
-                "no result",
-                "abandoned",
-                "cancelled",
-                "match tied"
-            )
-
-            if ended or any(word in status_text for word in result_words):
-                match_state = "RESULT"
-            elif started:
-                match_state = "LIVE"
-            else:
-                match_state = "UPCOMING"
-
-            matches.append({
-                "teams": team_text,
-                "event": item.get("matchType", "Cricket match"),
-                "score": (
-                    " | ".join(score_text)
-                    if score_text
-                    else "Score not available"
-                ),
-                "status": item.get("status", "Match information"),
-                "match_state": match_state
-            })
-
-        CACHE["matches"] = matches
-        CACHE["time"] = time.time()
-
-        app.logger.info("All matches loaded: %s", len(matches))
-
-        return matches
-
-    except Exception:
-        app.logger.exception("Cricket API request failed")
-        return CACHE["matches"]
-
-
-# ---------------------------------
+# ==================================================
 # LIVE MATCHES
-# ---------------------------------
+# ==================================================
 
 def get_live_matches():
+    now = time.time()
 
-    return [
-        match for match in get_all_matches()
-        if match["match_state"] == "LIVE"
-    ]
+    if now - CACHE["time"] < CACHE_SECONDS:
+        return CACHE["matches"]
+
+    data = fetch_cricket_api("currentMatches", 0)
+
+    if data is None:
+        return CACHE["matches"]
+
+    matches = data.get("data") or []
+    live_matches = []
+
+    for match in matches:
+        if not isinstance(match, dict):
+            continue
+
+        if is_completed_match(match):
+            continue
+
+        live_matches.append({
+            "id": match.get("id", ""),
+            "event": match.get("name", "Cricket Match"),
+            "teams": get_teams(match),
+            "score": get_score_text(match),
+            "status": match.get("status", "Match in progress"),
+            "match_state": "LIVE",
+            "date": match.get("date", ""),
+            "venue": match.get("venue", "")
+        })
+
+    CACHE["matches"] = live_matches
+    CACHE["time"] = now
+
+    return live_matches
 
 
-# ---------------------------------
-# MATCH RESULTS
-# ---------------------------------
+# ==================================================
+# ALL COMPLETED MATCH RESULTS
+# ==================================================
 
 def get_match_results():
+    now = time.time()
 
-    return [
-        match for match in get_all_matches()
-        if match["match_state"] == "RESULT"
-    ]
+    if now - RESULTS_CACHE["time"] < RESULTS_CACHE_SECONDS:
+        return RESULTS_CACHE["matches"]
 
+    api_key = get_api_key()
 
-# ---------------------------------
-# UPCOMING INTERNATIONAL MATCHES
-# ---------------------------------
+    if not api_key:
+        return RESULTS_CACHE["matches"]
 
-def get_upcoming_matches():
+    all_matches = []
+    offset = 0
+    page_size = 25
+    total_rows = None
+    scan_complete = False
 
-    if time.time() - UPCOMING_CACHE["time"] < UPCOMING_CACHE_SECONDS:
-        return UPCOMING_CACHE["matches"]
+    # Fetch every page reported by CricAPI.
+    while True:
+        data = fetch_cricket_api("matches", offset)
 
-    api_key = os.environ.get("CRICKET_API_KEY")
-    api_matches = []
+        # Do not replace existing results with an incomplete scan.
+        if data is None:
+            print("Completed results scan stopped at offset:", offset)
+            break
 
-    if api_key:
-        try:
-            params = urllib.parse.urlencode({
-                "apikey": api_key,
-                "offset": 0
-            })
+        page_matches = data.get("data") or []
 
-            url = "https://api.cricapi.com/v1/matches?" + params
+        if not isinstance(page_matches, list):
+            print("Unexpected matches response.")
+            break
 
-            request = urllib.request.Request(
-                url,
-                headers={"User-Agent": "FB-CRICKET/1.0"}
-            )
+        if not page_matches:
+            scan_complete = True
+            break
 
-            with urllib.request.urlopen(request, timeout=15) as response:
-                result = json.loads(response.read().decode("utf-8"))
+        all_matches.extend(page_matches)
 
-            if result.get("status") == "success":
+        info = data.get("info") or {}
 
-                for item in result.get("data", []):
+        if info.get("totalRows") is not None:
+            try:
+                total_rows = int(info["totalRows"])
+            except (ValueError, TypeError):
+                total_rows = None
 
-                    teams = item.get("teams") or []
+        offset += len(page_matches)
 
-                    if len(teams) != 2:
-                        continue
+        if total_rows is not None:
+            if offset >= total_rows:
+                scan_complete = True
+                break
+        elif len(page_matches) < page_size:
+            scan_complete = True
+            break
 
-                    match_date = (
-                        item.get("dateTimeGMT")
-                        or item.get("date")
-                    )
+    if not scan_complete:
+        print("Results scan incomplete. Keeping previous cached results.")
+        return RESULTS_CACHE["matches"]
 
-                    match_time = parse_match_date(match_date)
+    completed = []
+    seen_ids = set()
 
-                    if match_time is None:
-                        continue
-
-                    if match_time <= datetime.now(timezone.utc):
-                        continue
-
-                    api_matches.append({
-                        "teams": " vs ".join(teams),
-                        "event": item.get("matchType", "Cricket"),
-                        "date": item.get("date", ""),
-                        "dateTimeGMT": item.get("dateTimeGMT", ""),
-                        "venue": item.get("venue") or "Venue not available",
-                        "status": item.get("status") or "Match not started"
-                    })
-
-        except Exception:
-            app.logger.exception("Upcoming API request failed")
-
-    combined = []
-    seen = set()
-
-    for match in api_matches + FALLBACK_FIXTURES:
-
-        match_time = parse_match_date(
-            match.get("dateTimeGMT") or match.get("date")
-        )
-
-        if match_time is None:
+    for match in all_matches:
+        if not isinstance(match, dict):
             continue
 
-        if match_time <= datetime.now(timezone.utc):
+        if not is_completed_match(match):
             continue
 
-        unique_key = (
-            match.get("teams", "").lower(),
-            match.get("event", "").lower(),
-            match_time.date().isoformat()
-        )
+        match_id = match.get("id")
 
-        if unique_key in seen:
+        if match_id and match_id in seen_ids:
             continue
 
-        seen.add(unique_key)
-        combined.append(match)
+        if match_id:
+            seen_ids.add(match_id)
 
-    combined.sort(
-        key=lambda match: (
-            parse_match_date(
-                match.get("dateTimeGMT") or match.get("date")
-            ) or datetime.max.replace(tzinfo=timezone.utc)
-        )
+        completed.append({
+            "id": match_id or "",
+            "event": match.get("name", "Cricket Match"),
+            "teams": get_teams(match),
+            "score": get_score_text(match),
+            "status": match.get("status", "Match completed"),
+            "match_state": "RESULT",
+            "date": match.get("date", ""),
+            "venue": match.get("venue", "")
+        })
+
+    # Latest completed matches first.
+    completed.sort(
+        key=lambda item: item.get("date", ""),
+        reverse=True
     )
 
-    UPCOMING_CACHE["matches"] = combined
-    UPCOMING_CACHE["time"] = time.time()
+    RESULTS_CACHE["matches"] = completed
+    RESULTS_CACHE["time"] = now
 
-    app.logger.info("Upcoming matches displayed: %s", len(combined))
+    print(
+        "Completed matches loaded:",
+        len(completed),
+        "from",
+        len(all_matches),
+        "API records."
+    )
 
-    return combined
+    return completed
 
 
-# ---------------------------------
+# ==================================================
+# UPCOMING MATCHES
+# ==================================================
+
+def get_upcoming_matches():
+    now = time.time()
+
+    if now - UPCOMING_CACHE["time"] < UPCOMING_CACHE_SECONDS:
+        return UPCOMING_CACHE["matches"]
+
+    data = fetch_cricket_api("matches", 0)
+
+    if data is None:
+        return UPCOMING_CACHE["matches"]
+
+    api_matches = data.get("data") or []
+    upcoming = []
+    seen_ids = set()
+
+    current_time = datetime.now(timezone.utc)
+
+    for match in api_matches:
+        if not isinstance(match, dict):
+            continue
+
+        match_date = parse_match_date(match)
+
+        if match_date is None:
+            continue
+
+        if match_date <= current_time:
+            continue
+
+        if is_completed_match(match):
+            continue
+
+        match_id = match.get("id")
+
+        if match_id and match_id in seen_ids:
+            continue
+
+        if match_id:
+            seen_ids.add(match_id)
+
+        upcoming.append({
+            "id": match_id or "",
+            "event": match.get("name", "Cricket Match"),
+            "teams": get_teams(match),
+            "score": "",
+            "status": "Upcoming",
+            "match_state": "UPCOMING",
+            "date": match.get("date", ""),
+            "dateTimeGMT": match.get("dateTimeGMT", ""),
+            "venue": match.get("venue", "")
+        })
+
+    upcoming.sort(
+        key=lambda item: item.get("dateTimeGMT")
+        or item.get("date", "")
+    )
+
+    UPCOMING_CACHE["matches"] = upcoming
+    UPCOMING_CACHE["time"] = now
+
+    return upcoming
+
+
+# ==================================================
 # HOME PAGE
-# ---------------------------------
+# ==================================================
 
 @app.route("/")
 def home():
-
     matches = get_live_matches()
     results = get_match_results()
     upcoming_matches = get_upcoming_matches()
 
     return render_template(
         "index.html",
-        articles=ARTICLES,
         matches=matches,
         results=results,
-        upcoming_matches=upcoming_matches
+        upcoming_matches=upcoming_matches,
+        articles=ARTICLES
     )
 
 
-# ---------------------------------
-# LIVE SCORES API
-# ---------------------------------
+# ==================================================
+# LIVE MATCH API
+# ==================================================
 
 @app.route("/api/live-scores")
-def live_scores():
-
+def api_live_scores():
     return jsonify({
         "matches": get_live_matches()
     })
 
 
-# ---------------------------------
-# MATCH RESULTS API
-# ---------------------------------
+# ==================================================
+# COMPLETED MATCH RESULTS API
+# ==================================================
 
 @app.route("/api/match-results")
-def match_results():
-
+def api_match_results():
     return jsonify({
         "matches": get_match_results()
     })
 
 
-# ---------------------------------
-# UPCOMING MATCHES API
-# ---------------------------------
+# ==================================================
+# UPCOMING MATCH API
+# ==================================================
 
 @app.route("/api/upcoming-matches")
-def upcoming_scores():
-
+def api_upcoming_matches():
     return jsonify({
         "matches": get_upcoming_matches()
     })
 
 
-# ---------------------------------
-# ARTICLE PAGE
-# ---------------------------------
+# ==================================================
+# ARTICLES
+# ==================================================
 
 @app.route("/article/<int:article_id>")
-def article(article_id):
-
-    item = next(
-        (a for a in ARTICLES if a["id"] == article_id),
+def article_detail(article_id):
+    article = next(
+        (item for item in ARTICLES if item["id"] == article_id),
         None
     )
 
-    if item is None:
+    if article is None:
         abort(404)
 
     return render_template(
         "article.html",
-        article=item
+        article=article,
+        articles=ARTICLES
     )
 
-
-# ---------------------------------
-# ARTICLES API
-# ---------------------------------
 
 @app.route("/api/articles")
 def api_articles():
-    return jsonify(ARTICLES)
+    return jsonify({
+        "articles": ARTICLES
+    })
 
 
-# ---------------------------------
+# ==================================================
 # ABOUT PAGE
-# ---------------------------------
+# ==================================================
 
 @app.route("/about")
 def about():
-
-    return render_template(
-        "page.html",
-        page_title="About FB CRICKET",
-        page_text="FB CRICKET is an independent cricket news project."
-    )
+    return render_template("about.html")
 
 
-# ---------------------------------
+# ==================================================
 # CONTACT PAGE
-# ---------------------------------
+# ==================================================
 
 @app.route("/contact")
 def contact():
-
-    return render_template(
-        "page.html",
-        page_title="Contact FB CRICKET",
-        page_text="For news tips and enquiries, contact FB CRICKET."
-    )
+    return render_template("contact.html")
 
 
-# ---------------------------------
+# ==================================================
 # PRIVACY PAGE
-# ---------------------------------
+# ==================================================
 
 @app.route("/privacy")
 def privacy():
-
-    return render_template(
-        "page.html",
-        page_title="Privacy Policy",
-        page_text="Read our privacy policy before using this website."
-    )
+    return render_template("privacy.html")
 
 
-# ---------------------------------
-# RUN APPLICATION
-# ---------------------------------
+# ==================================================
+# HEALTH CHECK
+# ==================================================
+
+@app.route("/health")
+def health():
+    return jsonify({
+        "status": "ok",
+        "website": "FB CRICKET"
+    })
+
+
+# ==================================================
+# RUN FLASK APP
+# ==================================================
 
 if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 5000))
+
     app.run(
         host="0.0.0.0",
-        port=int(os.environ.get("PORT", 5000)),
+        port=port,
         debug=False
     )
