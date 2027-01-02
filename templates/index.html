@@ -17,9 +17,11 @@
 
   <a class="brand" href="/">
     <img
-      src="{{ url_for('static', filename='images/fb-cricket-logo.png') }}"
-      alt="FB CRICKET Logo"
-      style="width:55px;height:55px;object-fit:contain;"
+      src="/static/images/fb-cricket-logo.png?v=2"
+      alt="FB CRICKET"
+      width="55"
+      height="55"
+      style="object-fit:contain;"
     >
 
     <span>
@@ -295,9 +297,13 @@
     <div class="filters" role="group" aria-label="Filter stories">
 
       <button class="filter active" data-filter="ALL">All stories</button>
+
       <button class="filter" data-filter="INDIA">India</button>
+
       <button class="filter" data-filter="IPL">IPL</button>
+
       <button class="filter" data-filter="INTERNATIONAL">International</button>
+
       <button class="filter" data-filter="FEATURES">Features</button>
 
     </div>
@@ -389,7 +395,9 @@
   <div class="footer-links">
 
     <a href="/about">About</a>
+
     <a href="/contact">Contact</a>
+
     <a href="/privacy">Privacy Policy</a>
 
   </div>
