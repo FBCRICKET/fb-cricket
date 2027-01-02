@@ -124,7 +124,6 @@ def get_live_matches():
         return CACHE["matches"]
 
     try:
-
         params = urllib.parse.urlencode({
             "apikey": api_key,
             "offset": 0
@@ -152,7 +151,6 @@ def get_live_matches():
             score_text = []
 
             for inning in scores:
-
                 team = inning.get("inning", inning.get("Team", ""))
                 runs = inning.get("r", inning.get("Runs", 0))
                 wickets = inning.get("w", inning.get("Wickets", 0))
@@ -186,10 +184,8 @@ def get_live_matches():
 
             if ended or any(word in status_text for word in result_words):
                 match_state = "RESULT"
-
             elif started:
                 match_state = "LIVE"
-
             else:
                 match_state = "UPCOMING"
 
@@ -208,17 +204,12 @@ def get_live_matches():
         CACHE["matches"] = matches
         CACHE["time"] = time.time()
 
-        app.logger.info(
-            "Live matches loaded: %s",
-            len(matches)
-        )
+        app.logger.info("Live matches loaded: %s", len(matches))
 
         return matches
 
     except Exception:
-
         app.logger.exception("Cricket API request failed")
-
         return CACHE["matches"]
 
 
@@ -238,7 +229,6 @@ def get_upcoming_matches():
         return UPCOMING_CACHE["matches"]
 
     try:
-
         params = urllib.parse.urlencode({
             "apikey": api_key,
             "offset": 0
@@ -294,7 +284,6 @@ def get_upcoming_matches():
         }
 
         now = datetime.now(timezone.utc)
-
         upcoming = []
 
         for item in result.get("data", []):
@@ -307,13 +296,10 @@ def get_upcoming_matches():
             recognised = []
 
             for team in teams:
-
                 name = str(team).strip().lower()
                 name = name.replace(" women", "").strip()
 
-                recognised.append(
-                    name in international_teams
-                )
+                recognised.append(name in international_teams)
 
             if not all(recognised):
                 continue
@@ -345,9 +331,7 @@ def get_upcoming_matches():
             })
 
         upcoming.sort(
-            key=lambda match: (
-                match["dateTimeGMT"] or match["date"]
-            )
+            key=lambda match: match["dateTimeGMT"] or match["date"]
         )
 
         UPCOMING_CACHE["matches"] = upcoming
@@ -361,11 +345,7 @@ def get_upcoming_matches():
         return upcoming
 
     except Exception:
-
-        app.logger.exception(
-            "Upcoming matches API request failed"
-        )
-
+        app.logger.exception("Upcoming matches API request failed")
         return UPCOMING_CACHE["matches"]
 
 
@@ -377,7 +357,6 @@ def get_upcoming_matches():
 def home():
 
     matches = get_live_matches()
-
     upcoming_matches = get_upcoming_matches()
 
     return render_template(
