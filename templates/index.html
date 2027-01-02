@@ -9,20 +9,36 @@
 
   <title>FB CRICKET | Cricket News & Updates</title>
 
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <!-- FB CRICKET WEBSITE LOGO / FAVICON -->
+  <link rel="icon" type="image/png"
+        href="{{ url_for('static', filename='Images/fb-cricket-logo.png') }}">
+
+  <link rel="apple-touch-icon"
+        href="{{ url_for('static', filename='Images/fb-cricket-logo.png') }}">
+
+  <!-- MAIN CSS -->
+  <link rel="stylesheet"
+        href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 
 <body>
 
 <header class="topbar">
 
+  <!-- FB CRICKET BRAND LOGO -->
   <a class="brand" href="/">
-    <img src="{{ url_for('static', filename='images/fb-cricket-logo.png') }}" alt="FB CRICKET logo">
+
+    <img
+      src="{{ url_for('static', filename='Images/fb-cricket-logo.png') }}"
+      alt="FB CRICKET logo"
+      class="site-logo"
+    >
 
     <span>
       <b>FB CRICKET</b>
       <small>YOUR CRICKET NEWS DESTINATION</small>
     </span>
+
   </a>
 
   <button class="menu-toggle" id="menuToggle" aria-label="Open menu">☰</button>
