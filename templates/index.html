@@ -29,19 +29,35 @@
     <div class="hero-art"><div class="hero-ball">🏏</div><div class="hero-stamp">THE GAME<br>WE LOVE</div></div>
   </section>
 
-  <section class="section" id="matches">
-    <div class="section-heading"><div><span class="eyebrow">FOLLOW THE GAME</span><h2>Match Centre</h2></div><span class="muted">Demo cards · Not live data</span></div>
-    <div class="match-grid">
+  
+<section class="section" id="matches">
+  <div class="section-heading">
+    <div>
+      <span class="eyebrow">FOLLOW THE GAME</span>
+      <h2>Live Match Centre</h2>
+    </div>
+    <span class="muted">Cricket Live Scores</span>
+  </div>
+
+  <div class="match-grid">
+    {% if matches %}
       {% for match in matches %}
-      <article class="match-card"><div class="match-top"><span>{{ match.event }}</span><span class="dot"></span></div>
-        <h3>{{ match.teams }}</h3><p class="match-score">{{ match.score }}</p><p class="muted">{{ match.status }}</p>
+      <article class="match-card">
+        <div class="match-top">
+          <span>{{ match.event }}</span>
+          <span class="dot"></span>
+        </div>
+        <h3>{{ match.teams }}</h3>
+        <p class="match-score">{{ match.score }}</p>
+        <p class="muted">{{ match.status }}</p>
       </article>
       {% endfor %}
-    </div>
-    <p class="notice">Live scores are not connected yet. Add a licensed cricket data API or update match information manually before publishing.</p>
-  </section>
+    {% else %}
+      <p class="notice">No live matches available right now. Please check again later.</p>
+    {% endif %}
+  </div>
+</section>
 
-  <section class="section" id="latest">
     <div class="section-heading"><div><span class="eyebrow">THE LATEST</span><h2>Top Cricket Stories</h2></div>
       <label class="search"><span>⌕</span><input id="newsSearch" type="search" placeholder="Search news..."></label>
     </div>
