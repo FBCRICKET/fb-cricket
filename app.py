@@ -13,7 +13,7 @@ from flask import Flask, render_template, jsonify, abort
 app = Flask(__name__)
 
 # ==========================================
-# SPORTScore API CONFIGURATION
+# CONFIGURATION
 # ==========================================
 
 API_BASE = "https://sportscore.com"
@@ -28,8 +28,9 @@ CACHE_FILE = os.environ.get(
 
 cache_lock = threading.RLock()
 
+
 # ==========================================
-# YOUR NEWS ARTICLES
+# CRICKET ARTICLES
 # ==========================================
 
 ARTICLES = [
@@ -71,6 +72,7 @@ ARTICLES = [
     }
 ]
 
+
 # ==========================================
 # CACHE
 # ==========================================
@@ -89,44 +91,51 @@ CACHE = empty_cache()
 
 
 def save_cache():
+
     try:
         folder = os.path.dirname(CACHE_FILE)
 
         if folder:
             os.makedirs(folder, exist_ok=True)
 
-        temp = CACHE_FILE + ".tmp"
+        temp_file = CACHE_FILE + ".tmp"
 
-        with open(temp, "w", encoding="utf-8") as file:
+        with open(temp_file, "w", encoding="utf-8") as file:
             json.dump(CACHE, file)
 
-        os.replace(temp, CACHE_FILE)
+        os.replace(temp_file, CACHE_FILE)
 
     except Exception as error:
-        print("Cache save error:", type(error).__name__)
+        app.logger.error("Cache save error: %s", error)
 
 
 def load_cache():
+
     global CACHE
 
     try:
+
         if os.path.exists(CACHE_FILE):
+
             with open(CACHE_FILE, "r", encoding="utf-8") as file:
                 saved = json.load(file)
 
-            defaults = empty_cache()
+            if isinstance(saved, dict):
 
-            for key in defaults:
-                if key in saved:
-                    defaults[key] = saved[key]
+                defaults = empty_cache()
 
-            CACHE = defaults
+                for key in defaults:
+                    if key in saved:
+                        defaults[key] = saved[key]
+
+                CACHE = defaults
 
     except Exception as error:
-        print("Cache load error:", type(error).__name__)
+        app.logger.error("Cache load error: %s", error)
 
 
 load_cache()
+
 
 # ==========================================
 # API REQUEST
@@ -152,18 +161,23 @@ def fetch_json(path, params=None):
     )
 
     try:
-        with urllib.request.urlopen(request, timeout=20) as response:
+
+        with urllib.request.urlopen(request, timeout=8) as response:
+
             result = json.loads(
                 response.read().decode("utf-8")
             )
 
-        if not isinstance(result, dict):
+        if not isinstance(result, (dict, list)):
             return None, "Unexpected API response"
 
         return result, ""
 
     except urllib.error.HTTPError as error:
         return None, "HTTP error " + str(error.code)
+
+    except urllib.error.URLError as error:
+        return None, "Connection error: " + str(error.reason)
 
     except Exception as error:
         return None, type(error).__name__
@@ -185,6 +199,7 @@ def extract_matches(data):
             return value
 
         if isinstance(value, dict):
+
             found = extract_matches(value)
 
             if found:
@@ -206,6 +221,7 @@ def parse_date(value):
         return None
 
     try:
+
         value = str(value).replace("Z", "+00:00")
 
         parsed = datetime.fromisoformat(value)
@@ -226,6 +242,7 @@ def parse_date(value):
 def get_team_name(value):
 
     if isinstance(value, dict):
+
         return (
             value.get("name")
             or value.get("short_name")
@@ -281,13 +298,9 @@ def format_match(match):
 
     score = " | ".join(scores) or "Score unavailable"
 
-    status = str(
-        match.get("status") or ""
-    )
+    status = str(match.get("status") or "")
 
-    result_text = str(
-        match.get("result_text") or ""
-    )
+    result_text = str(match.get("result_text") or "")
 
     if result_text:
         status = result_text
@@ -327,9 +340,7 @@ def format_match(match):
 
 def match_state(match):
 
-    status = str(
-        match.get("status") or ""
-    ).lower()
+    status = str(match.get("status") or "").lower()
 
     if any(word in status for word in (
         "finished", "complete", "ended",
@@ -369,39 +380,42 @@ def refresh_live_matches():
         if now - CACHE["live_checked"] < LIVE_REFRESH_SECONDS:
             return
 
-        CACHE["live_checked"] = now
-        save_cache()
-
         data, error = fetch_json(
             "/api/v1/cricket/live/"
         )
 
-        if error:
-            CACHE["api_errors"]["live"] = error
-            save_cache()
-            print("SportScore live error:", error)
-            return
+        CACHE["live_checked"] = now
 
-        matches = extract_matches(data)
+        if error:
+
+            CACHE["api_errors"]["live"] = error
+
+            save_cache()
+
+            app.logger.warning("Live API error: %s", error)
+
+            return
 
         formatted = []
 
-        for item in matches:
+        for item in extract_matches(data):
+
             result = format_match(item)
 
             if result:
                 formatted.append(result)
 
         CACHE["live_matches"] = formatted
+
         CACHE["api_errors"]["live"] = ""
 
         save_cache()
 
-        print("SportScore live matches:", len(formatted))
+        app.logger.info("Live matches: %s", len(formatted))
 
 
 # ==========================================
-# REFRESH RECENT AND UPCOMING FIXTURES
+# REFRESH FIXTURES
 # ==========================================
 
 def refresh_fixtures():
@@ -414,62 +428,51 @@ def refresh_fixtures():
             return
 
         CACHE["fixtures_checked"] = now
-        save_cache()
 
-        today = datetime.now(timezone.utc).date()
-
-        all_fixtures = {}
-        errors = []
-
-        # Last 14 days and next 30 days
-        for day_offset in range(-14, 31):
-
-            match_day = today + timedelta(days=day_offset)
-
-            data, error = fetch_json(
-                "/api/v1/fixtures/",
-                {
-                    "sport": "cricket",
-                    "date": match_day.isoformat()
-                }
-            )
-
-            if error:
-                errors.append(
-                    match_day.isoformat() + ": " + error
-                )
-                continue
-
-            for item in extract_matches(data):
-
-                result = format_match(item)
-
-                if not result:
-                    continue
-
-                match_id = (
-                    result["id"]
-                    or (
-                        result["event"]
-                        + result["teams"]
-                        + result["date"]
-                    )
-                )
-
-                all_fixtures[match_id] = result
-
-        # Keep old cached data if every request failed.
-        if all_fixtures:
-            CACHE["fixtures"] = list(all_fixtures.values())
-
-        CACHE["api_errors"]["fixtures"] = (
-            "; ".join(errors[:3]) if errors else ""
+        # One request instead of 45 separate requests.
+        data, error = fetch_json(
+            "/api/v1/fixtures/",
+            {"sport": "cricket"}
         )
 
+        if error:
+
+            CACHE["api_errors"]["fixtures"] = error
+
+            save_cache()
+
+            app.logger.warning("Fixtures API error: %s", error)
+
+            return
+
+        all_fixtures = {}
+
+        for item in extract_matches(data):
+
+            result = format_match(item)
+
+            if not result:
+                continue
+
+            match_id = (
+                result["id"]
+                or (
+                    result["event"]
+                    + result["teams"]
+                    + result["date"]
+                )
+            )
+
+            all_fixtures[match_id] = result
+
+        CACHE["fixtures"] = list(all_fixtures.values())
+
+        CACHE["api_errors"]["fixtures"] = ""
+
         save_cache()
 
-        print(
-            "SportScore fixtures:",
+        app.logger.info(
+            "Fixture records: %s",
             len(CACHE["fixtures"])
         )
 
@@ -481,13 +484,12 @@ def refresh_fixtures():
 def get_all_matches():
 
     refresh_live_matches()
+
     refresh_fixtures()
 
     combined = {}
 
-    for match in (
-        CACHE["fixtures"] + CACHE["live_matches"]
-    ):
+    for match in CACHE["fixtures"] + CACHE["live_matches"]:
 
         key = (
             match.get("id")
@@ -507,19 +509,25 @@ def get_live_matches():
 
     refresh_live_matches()
 
-    return [
-        dict(match, match_state="LIVE")
-        for match in CACHE["live_matches"]
-    ]
+    with cache_lock:
+
+        return [
+            dict(match, match_state="LIVE")
+            for match in CACHE["live_matches"]
+        ]
 
 
-def get_match_results():
+def get_match_results(all_matches=None):
+
+    if all_matches is None:
+        all_matches = get_all_matches()
 
     results = []
 
-    for match in get_all_matches():
+    for match in all_matches:
 
         if match_state(match) == "RESULT":
+
             results.append(
                 dict(match, match_state="RESULT")
             )
@@ -532,13 +540,17 @@ def get_match_results():
     return results
 
 
-def get_upcoming_matches():
+def get_upcoming_matches(all_matches=None):
+
+    if all_matches is None:
+        all_matches = get_all_matches()
 
     upcoming = []
 
-    for match in get_all_matches():
+    for match in all_matches:
 
         if match_state(match) == "UPCOMING":
+
             upcoming.append(
                 dict(match, match_state="UPCOMING")
             )
@@ -557,51 +569,71 @@ def get_upcoming_matches():
 @app.route("/")
 def home():
 
+    all_matches = get_all_matches()
+
     return render_template(
         "index.html",
         matches=get_live_matches(),
-        results=get_match_results(),
-        upcoming_matches=get_upcoming_matches(),
+        results=get_match_results(all_matches),
+        upcoming_matches=get_upcoming_matches(all_matches),
         articles=ARTICLES
     )
 
 
 # ==========================================
-# MATCH API ROUTES
+# LIVE SCORE API
 # ==========================================
 
 @app.route("/api/live-scores")
 def api_live_scores():
-    return jsonify({"matches": get_live_matches()})
 
-
-@app.route("/api/match-results")
-def api_match_results():
-    return jsonify({"matches": get_match_results()})
-
-
-@app.route("/api/upcoming-matches")
-def api_upcoming_matches():
-    return jsonify({"matches": get_upcoming_matches()})
+    return jsonify({
+        "matches": get_live_matches()
+    })
 
 
 # ==========================================
-# STATUS
+# MATCH RESULTS API
+# ==========================================
+
+@app.route("/api/match-results")
+def api_match_results():
+
+    return jsonify({
+        "matches": get_match_results()
+    })
+
+
+# ==========================================
+# UPCOMING MATCH API
+# ==========================================
+
+@app.route("/api/upcoming-matches")
+def api_upcoming_matches():
+
+    return jsonify({
+        "matches": get_upcoming_matches()
+    })
+
+
+# ==========================================
+# WEBSITE STATUS
 # ==========================================
 
 @app.route("/api/status")
 def api_status():
 
-    return jsonify({
-        "website": "FB CRICKET",
-        "api_provider": "SportScore",
-        "api_key_required": False,
-        "live_matches": len(CACHE["live_matches"]),
-        "fixture_records": len(CACHE["fixtures"]),
-        "live_last_checked": CACHE["live_checked"],
-        "fixtures_last_checked": CACHE["fixtures_checked"],
-        "api_errors": CACHE["api_errors"]
-    })
+    with cache_lock:
+
+        return jsonify({
+            "website": "FB CRICKET",
+            "api_provider": "SportScore",
+            "live_matches": len(CACHE["live_matches"]),
+            "fixture_records": len(CACHE["fixtures"]),
+            "live_last_checked": CACHE["live_checked"],
+            "fixtures_last_checked": CACHE["fixtures_checked"],
+            "api_errors": CACHE["api_errors"]
+        })
 
 
 # ==========================================
@@ -612,7 +644,10 @@ def api_status():
 def article_detail(article_id):
 
     article = next(
-        (item for item in ARTICLES if item["id"] == article_id),
+        (
+            item for item in ARTICLES
+            if item["id"] == article_id
+        ),
         None
     )
 
@@ -628,7 +663,10 @@ def article_detail(article_id):
 
 @app.route("/api/articles")
 def api_articles():
-    return jsonify({"articles": ARTICLES})
+
+    return jsonify({
+        "articles": ARTICLES
+    })
 
 
 # ==========================================
@@ -637,21 +675,29 @@ def api_articles():
 
 @app.route("/about")
 def about():
+
     return render_template("about.html")
 
 
 @app.route("/contact")
 def contact():
+
     return render_template("contact.html")
 
 
 @app.route("/privacy")
 def privacy():
+
     return render_template("privacy.html")
 
 
+# ==========================================
+# HEALTH CHECK
+# ==========================================
+
 @app.route("/health")
 def health():
+
     return jsonify({
         "status": "ok",
         "website": "FB CRICKET"
@@ -659,11 +705,31 @@ def health():
 
 
 # ==========================================
+# ERROR HANDLING
+# ==========================================
+
+@app.errorhandler(404)
+def page_not_found(error):
+
+    return "Page not found", 404
+
+
+@app.errorhandler(500)
+def internal_server_error(error):
+
+    app.logger.exception("Internal server error")
+
+    return "Something went wrong. Please check server logs.", 500
+
+
+# ==========================================
 # START APPLICATION
 # ==========================================
 
 if __name__ == "__main__":
+
     app.run(
         host="0.0.0.0",
-        port=int(os.environ.get("PORT", 5000))
+        port=int(os.environ.get("PORT", 5000)),
+        debug=False
     )
