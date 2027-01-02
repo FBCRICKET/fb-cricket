@@ -23,7 +23,7 @@ ARTICLES = [
         "id": 3, "category": "INTERNATIONAL", "date": "29 Dec 2026",
         "title": "International cricket round-up: stories from around the world",
         "summary": "Catch up on international cricket news, results and performances.",
-        "image": "https://images.unsplash.com/photo-1593766827228-8737b07cd8b9?auto=format&fit=crop&w=1200&q=80",
+        "image": "https://images.unsplash.com/photo-1531415074968-036ba1b575da?auto=format&fit=crop&w=1200&q=80",
         "body": "Add your own international cricket report here. Include the competition, teams, result and key moments after checking reliable sources."
     },
     {
