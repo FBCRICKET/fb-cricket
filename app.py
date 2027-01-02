@@ -40,15 +40,17 @@ ARTICLES = [
     }
 ]
 
-# Cache results to protect the 100-request daily free allowance.
+# Cache results
 CACHE = {"time": 0, "matches": []}
 CACHE_SECONDS = 900
+
 
 def api_bool(value):
     return value is True or str(value).strip().lower() in (
         "true", "1", "yes"
     )
-def get_live_matches():
+
+
 def get_live_matches():
     api_key = os.environ.get("CRICKET_API_KEY")
 
@@ -94,6 +96,7 @@ def get_live_matches():
                 )
 
             teams = item.get("teams", [])
+
             team_text = " vs ".join(teams) if teams else item.get(
                 "name", "Cricket match"
             )
@@ -136,9 +139,11 @@ def get_live_matches():
         app.logger.exception("Cricket API request failed")
         return CACHE["matches"]
 
+
 @app.route("/")
 def home():
     matches = get_live_matches()
+
     return render_template(
         "index.html",
         articles=ARTICLES,
