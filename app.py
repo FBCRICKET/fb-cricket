@@ -42,12 +42,13 @@ ARTICLES = [
 
 # Cache results to protect the 100-request daily free allowance.
 CACHE = {"time": 0, "matches": []}
-CACHE_SECONDS = 1800
+CACHE_SECONDS = 900
 
 def api_bool(value):
     return value is True or str(value).strip().lower() in (
         "true", "1", "yes"
     )
+def get_live_matches():
 def get_live_matches():
     api_key = os.environ.get("CRICKET_API_KEY")
 
@@ -93,25 +94,38 @@ def get_live_matches():
                 )
 
             teams = item.get("teams", [])
-            team_text = " vs ".join(teams) if teams else item.get("name", "Cricket match")
+            team_text = " vs ".join(teams) if teams else item.get(
+                "name", "Cricket match"
+            )
 
-            match_started = item.get("matchStarted") is True
-match_ended = item.get("matchEnded") is True
+            started = api_bool(item.get("matchStarted"))
+            ended = api_bool(item.get("matchEnded"))
 
-if match_started and not match_ended:
-    match_state = "LIVE"
-elif match_ended:
-    match_state = "RESULT"
-else:
-    match_state = "UPCOMING"
+            status_text = str(item.get("status", "")).lower()
 
-matches.append({
-    "teams": team_text,
-    "event": item.get("matchType", "Cricket match"),
-    "score": " | ".join(score_text) if score_text else "Score not available",
-    "status": item.get("status", "Match information"),
-    "match_state": match_state,
-})
+            result_words = (
+                "won by",
+                "draw",
+                "no result",
+                "abandoned",
+                "cancelled",
+                "match tied"
+            )
+
+            if ended or any(word in status_text for word in result_words):
+                match_state = "RESULT"
+            elif started:
+                match_state = "LIVE"
+            else:
+                match_state = "UPCOMING"
+
+            matches.append({
+                "teams": team_text,
+                "event": item.get("matchType", "Cricket match"),
+                "score": " | ".join(score_text) if score_text else "Score not available",
+                "status": item.get("status", "Match information"),
+                "match_state": match_state
+            })
 
         CACHE["matches"] = matches
         CACHE["time"] = time.time()
@@ -121,7 +135,6 @@ matches.append({
     except Exception:
         app.logger.exception("Cricket API request failed")
         return CACHE["matches"]
-
 
 @app.route("/")
 def home():
