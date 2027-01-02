@@ -91,12 +91,23 @@ def get_live_matches():
             teams = item.get("teams", [])
             team_text = " vs ".join(teams) if teams else item.get("name", "Cricket match")
 
-            matches.append({
-                "teams": team_text,
-                "event": item.get("matchType", "Cricket match"),
-                "score": " | ".join(score_text) if score_text else "Score not available",
-                "status": item.get("status", "Match information"),
-            })
+            match_started = item.get("matchStarted") is True
+match_ended = item.get("matchEnded") is True
+
+if match_started and not match_ended:
+    match_state = "LIVE"
+elif match_ended:
+    match_state = "RESULT"
+else:
+    match_state = "UPCOMING"
+
+matches.append({
+    "teams": team_text,
+    "event": item.get("matchType", "Cricket match"),
+    "score": " | ".join(score_text) if score_text else "Score not available",
+    "status": item.get("status", "Match information"),
+    "match_state": match_state,
+})
 
         CACHE["matches"] = matches
         CACHE["time"] = time.time()
