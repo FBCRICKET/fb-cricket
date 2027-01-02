@@ -5,6 +5,7 @@ import time
 import threading
 import urllib.request
 import urllib.parse
+import urllib.error
 
 from datetime import datetime, timezone
 from flask import Flask, render_template, jsonify, abort
@@ -19,15 +20,19 @@ app = Flask(__name__)
 
 API_BASE = "https://api.cricapi.com/v1"
 
-LIVE_REFRESH_SECONDS = 3600          # 60 minutes
-MATCH_PAGE_REFRESH_SECONDS = 1800    # 30 minutes
-FULL_MATCH_SCAN_SECONDS = 86400      # 24 hours
+# Maximum routine usage:
+# currentMatches: 24 requests/day
+# matches:         2 requests/day
+
+LIVE_REFRESH_SECONDS = 3600
+MATCH_PAGE_REFRESH_SECONDS = 43200
+
+# Wait 7 days after a completed history scan
+# before starting another full scan.
+FULL_MATCH_SCAN_SECONDS = 604800
 
 PAGE_SIZE = 25
 
-# Render's local filesystem is not guaranteed to survive
-# a redeployment. A persistent disk can be mounted and
-# CACHE_FILE can be set to its mount path.
 CACHE_FILE = os.environ.get(
     "CACHE_FILE",
     "/tmp/fb_cricket_cache.json"
@@ -38,8 +43,7 @@ cache_lock = threading.RLock()
 
 # ==================================================
 # NEWS ARTICLES
-# Keep your own article content here if you have
-# already edited these four sample articles.
+# Keep your own article content here.
 # ==================================================
 
 ARTICLES = [
@@ -83,7 +87,7 @@ ARTICLES = [
 
 
 # ==================================================
-# CACHE DATA
+# CACHE
 # ==================================================
 
 def empty_cache():
@@ -91,10 +95,8 @@ def empty_cache():
         "live_matches": [],
         "live_checked": 0,
 
-        # Published complete match list
         "all_matches": [],
 
-        # Current page-by-page scan
         "scan_matches": [],
         "scan_offset": 0,
         "scan_total": None,
@@ -116,7 +118,7 @@ CACHE = empty_cache()
 
 
 # ==================================================
-# SAVE AND LOAD CACHE
+# SAVE CACHE
 # ==================================================
 
 def save_cache():
@@ -129,7 +131,11 @@ def save_cache():
 
         temporary_file = CACHE_FILE + ".tmp"
 
-        with open(temporary_file, "w", encoding="utf-8") as file:
+        with open(
+            temporary_file,
+            "w",
+            encoding="utf-8"
+        ) as file:
             json.dump(CACHE, file)
 
         os.replace(temporary_file, CACHE_FILE)
@@ -137,6 +143,10 @@ def save_cache():
     except Exception as error:
         print("Cache save error:", error)
 
+
+# ==================================================
+# LOAD CACHE
+# ==================================================
 
 def load_cache():
 
@@ -146,7 +156,11 @@ def load_cache():
         if not os.path.exists(CACHE_FILE):
             return
 
-        with open(CACHE_FILE, "r", encoding="utf-8") as file:
+        with open(
+            CACHE_FILE,
+            "r",
+            encoding="utf-8"
+        ) as file:
             saved = json.load(file)
 
         defaults = empty_cache()
@@ -154,6 +168,12 @@ def load_cache():
         for key in defaults:
             if key in saved:
                 defaults[key] = saved[key]
+
+        if not isinstance(defaults.get("api_errors"), dict):
+            defaults["api_errors"] = empty_cache()["api_errors"]
+
+        if not isinstance(defaults.get("api_info"), dict):
+            defaults["api_info"] = {}
 
         CACHE = defaults
 
@@ -172,7 +192,7 @@ load_cache()
 # ==================================================
 
 def get_api_key():
-    return os.environ.get("CRICKET_API_KEY")
+    return os.environ.get("CRICKET_API_KEY", "").strip()
 
 
 # ==================================================
@@ -184,11 +204,11 @@ def fetch_api(endpoint, offset=0):
     api_key = get_api_key()
 
     if not api_key:
-        error = "CRICKET_API_KEY is missing."
 
-        CACHE["api_errors"][endpoint] = error
+        CACHE["api_errors"][endpoint] = (
+            "CRICKET_API_KEY is missing in Render environment variables."
+        )
 
-        print(error)
         return None
 
     params = urllib.parse.urlencode({
@@ -215,12 +235,15 @@ def fetch_api(endpoint, offset=0):
 
         with urllib.request.urlopen(
             request,
-            timeout=25
+            timeout=20
         ) as response:
 
             result = json.loads(
                 response.read().decode("utf-8")
             )
+
+        if not isinstance(result, dict):
+            raise ValueError("Unexpected API response format.")
 
         if result.get("status") != "success":
 
@@ -232,8 +255,9 @@ def fetch_api(endpoint, offset=0):
 
             CACHE["api_errors"][endpoint] = error
 
-            print("CricAPI error:", endpoint, error)
+            print("CricketData error:", endpoint, error)
 
+            save_cache()
             return None
 
         CACHE["api_errors"][endpoint] = ""
@@ -248,12 +272,29 @@ def fetch_api(endpoint, offset=0):
 
         return result
 
+    except urllib.error.HTTPError as error:
+
+        try:
+            message = error.read().decode("utf-8")[:500]
+        except Exception:
+            message = str(error)
+
+        CACHE["api_errors"][endpoint] = (
+            "HTTP " + str(error.code) + ": " + message
+        )
+
+        print("CricketData HTTP error:", endpoint, error.code)
+
+        save_cache()
+        return None
+
     except Exception as error:
 
         CACHE["api_errors"][endpoint] = str(error)
 
         print("API connection error:", endpoint, error)
 
+        save_cache()
         return None
 
 
@@ -453,8 +494,8 @@ def format_match(match, state):
 
 
 # ==================================================
-# REFRESH LIVE MATCHES
-# One API request at most every 60 minutes.
+# LIVE MATCHES
+# One request at most every 60 minutes.
 # ==================================================
 
 def refresh_live_matches():
@@ -466,9 +507,10 @@ def refresh_live_matches():
         if now - CACHE["live_checked"] < LIVE_REFRESH_SECONDS:
             return
 
-        # Mark checked before requesting, so visitors
-        # cannot trigger repeated API calls.
+        # Save the request time BEFORE calling the API.
+        # This prevents visitors from causing repeated requests.
         CACHE["live_checked"] = now
+
         save_cache()
 
         data = fetch_api("currentMatches", 0)
@@ -494,6 +536,7 @@ def refresh_live_matches():
                     format_match(match, "LIVE")
                 )
 
+        # Only replace old data after a successful response.
         CACHE["live_matches"] = live
 
         save_cache()
@@ -509,10 +552,8 @@ def get_live_matches():
 
 
 # ==================================================
-# REFRESH ONE PAGE OF ALL MATCHES
-#
-# Only one page every 30 minutes.
-# This prevents a large burst of API requests.
+# MATCH HISTORY
+# One page every 12 hours.
 # ==================================================
 
 def refresh_match_page():
@@ -521,7 +562,7 @@ def refresh_match_page():
 
         now = time.time()
 
-        # Start a new full scan after 24 hours.
+        # Start a new history scan if needed.
         if (
             not CACHE["scan_active"]
             and now - CACHE["scan_completed"] >= FULL_MATCH_SCAN_SECONDS
@@ -544,16 +585,16 @@ def refresh_match_page():
 
         offset = CACHE["scan_offset"]
 
-        # Delay the next attempt even if the provider
-        # returns an error. Visitors cannot retry rapidly.
-        CACHE["next_page_at"] = now + MATCH_PAGE_REFRESH_SECONDS
+        # Schedule next attempt before making the request.
+        CACHE["next_page_at"] = (
+            now + MATCH_PAGE_REFRESH_SECONDS
+        )
 
         save_cache()
 
         data = fetch_api("matches", offset)
 
         if data is None:
-
             save_cache()
             return
 
@@ -573,11 +614,12 @@ def refresh_match_page():
         if info.get("totalRows") is not None:
 
             try:
-                CACHE["scan_total"] = int(info["totalRows"])
+                CACHE["scan_total"] = int(
+                    info["totalRows"]
+                )
             except (ValueError, TypeError):
                 pass
 
-        # Empty page means the scan has finished.
         if not page:
 
             CACHE["all_matches"] = CACHE["scan_matches"]
@@ -587,7 +629,7 @@ def refresh_match_page():
 
             save_cache()
 
-            print("Match-list scan completed.")
+            print("Match history scan completed.")
 
             return
 
@@ -634,14 +676,14 @@ def refresh_match_page():
             CACHE["scan_completed"] = now
 
             print(
-                "Full match list completed:",
+                "Full match history completed:",
                 len(CACHE["all_matches"])
             )
 
         else:
 
             print(
-                "Match history page loaded. Offset:",
+                "History page loaded. Next offset:",
                 CACHE["scan_offset"]
             )
 
@@ -656,8 +698,8 @@ def get_all_matches():
 
     refresh_match_page()
 
-    # During the first scan, use partial data only if
-    # there is no previously completed database.
+    # Keep displaying the last completed database
+    # while a new history scan is running.
     if CACHE["all_matches"]:
         return CACHE["all_matches"]
 
@@ -665,7 +707,7 @@ def get_all_matches():
 
 
 # ==================================================
-# COMPLETED MATCH RESULTS
+# COMPLETED RESULTS
 # ==================================================
 
 def get_match_results():
@@ -791,12 +833,17 @@ def api_upcoming_matches():
 
 # ==================================================
 # API STATUS
+# This route reads the cache only.
+# It does NOT trigger an API request.
 # ==================================================
 
 @app.route("/api/status")
 def api_status():
 
-    matches = get_all_matches()
+    if CACHE["all_matches"]:
+        matches = CACHE["all_matches"]
+    else:
+        matches = CACHE["scan_matches"]
 
     return jsonify({
 
@@ -871,49 +918,4 @@ def api_articles():
     })
 
 
-# ==================================================
-# ABOUT
-# ==================================================
-
-@app.route("/about")
-def about():
-
-    return render_template("about.html")
-
-
-# ==================================================
-# CONTACT
-# ==================================================
-
-@app.route("/contact")
-def contact():
-
-    return render_template("contact.html")
-
-
-# ==================================================
-# PRIVACY
-# ==================================================
-
-@app.route("/privacy")
-def privacy():
-
-    return render_template("privacy.html")
-
-
-# ==================================================
-# HEALTH CHECK
-# ==================================================
-
-@app.route("/health")
-def health():
-
-    return jsonify({
-        "status": "ok",
-        "website": "FB CRICKET"
-    })
-
-
-# ==================================================
-# START APPLICATION
-# =============================================
+# ======
