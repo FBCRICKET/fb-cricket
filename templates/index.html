@@ -1,412 +1,687 @@
-<!doctype html>
+
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-  <meta name="description" content="FB CRICKET — cricket news, match reports, IPL updates and international cricket coverage.">
+    <meta name="description"
+          content="FB CRICKET - Cricket news, match reports, IPL updates and international cricket coverage.">
 
-  <title>FB CRICKET | Cricket News & Updates</title>
+    <meta name="theme-color" content="#101820">
 
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <title>FB CRICKET | Cricket News & Updates</title>
+
+    <!-- CSS -->
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 
 <body>
 
+<!-- HEADER -->
+
 <header class="topbar">
 
-  <a class="brand" href="/">
-    <img
-      src="/static/images/fb-cricket-logo.png?v=2"
-      alt="FB CRICKET"
-      width="55"
-      height="55"
-      style="object-fit:contain;"
-    >
+    <a class="brand" href="{{ url_for('index') }}">
 
-    <span>
-      <b>FB CRICKET</b>
-      <small>YOUR CRICKET NEWS DESTINATION</small>
-    </span>
-  </a>
+        <img
+            src="{{ url_for('static', filename='images/fb-cricket-logo.png') }}"
+            alt="FB CRICKET Logo"
+            width="55"
+            height="55"
+            style="object-fit:contain;"
+        >
 
-  <button class="menu-toggle" id="menuToggle" aria-label="Open menu">☰</button>
+        <span>
+            <b>FB CRICKET</b>
+            <small>YOUR CRICKET NEWS DESTINATION</small>
+        </span>
 
-  <nav id="mainNav">
-    <a class="active" href="/">Home</a>
-    <a href="/#latest">Latest News</a>
-    <a href="/#matches">Live Matches</a>
-    <a href="/#results">Match Results</a>
-    <a href="/#upcoming">Upcoming Matches</a>
-    <a href="/#ipl">IPL</a>
-    <a href="/#international">International</a>
-    <a href="/about">About</a>
-  </nav>
+    </a>
+
+    <button
+        class="menu-toggle"
+        id="menuToggle"
+        aria-label="Open menu"
+        aria-expanded="false"
+        type="button">
+        ☰
+    </button>
+
+    <nav id="mainNav">
+
+        <a class="active" href="/">Home</a>
+        <a href="/#latest">Latest News</a>
+        <a href="/#matches">Live Matches</a>
+        <a href="/#results">Match Results</a>
+        <a href="/#upcoming">Upcoming Matches</a>
+        <a href="/#ipl">IPL</a>
+        <a href="/#international">International</a>
+        <a href="/about">About</a>
+
+    </nav>
 
 </header>
 
+
 <main>
 
-  <!-- BREAKING NEWS -->
+    <!-- BREAKING NEWS -->
 
-  <section class="breaking">
-    <span>FB CRICKET</span>
-    <p>Independent cricket coverage • News • Features • Match reports</p>
-  </section>
+    <section class="breaking">
 
-  <!-- HERO SECTION -->
+        <span>FB CRICKET</span>
 
-  <section class="hero">
+        <p>
+            Independent cricket coverage • News • Features • Match reports
+        </p>
 
-    <div class="hero-copy">
+    </section>
 
-      <span class="eyebrow">WELCOME TO FB CRICKET</span>
 
-      <h1>
-        Every story.<br>
-        <em>Every innings.</em>
-      </h1>
+    <!-- HERO SECTION -->
 
-      <p>
-        Your home for cricket news, team updates, match reports and stories from around the game.
-      </p>
+    <section class="hero">
 
-      <a class="primary-btn" href="#latest">
-        Explore latest news <b>→</b>
-      </a>
+        <div class="hero-copy">
 
-    </div>
-
-    <div class="hero-art">
-      <div class="hero-ball">🏏</div>
-      <div class="hero-stamp">THE GAME<br>WE LOVE</div>
-    </div>
-
-  </section>
-
-  <!-- 1. LIVE MATCHES -->
-
-  <section class="section" id="matches">
-
-    <div class="section-heading">
-
-      <div>
-        <span class="eyebrow">FOLLOW THE GAME</span>
-        <h2>Live Match Centre</h2>
-      </div>
-
-      <span class="muted">Cricket Live Scores</span>
-
-    </div>
-
-    <div class="match-grid">
-
-      {% if matches %}
-
-        {% for match in matches %}
-
-        <article class="match-card">
-
-          <div class="match-top">
-
-            <span>{{ match.event }}</span>
-
-            <span class="live-badge">
-              <span class="live-dot"></span>
-              LIVE
+            <span class="eyebrow">
+                WELCOME TO FB CRICKET
             </span>
 
-          </div>
-
-          <h3>{{ match.teams }}</h3>
-
-          <p class="match-score">{{ match.score }}</p>
-
-          <p class="muted">{{ match.status }}</p>
-
-          {% if match.venue %}
-          <p class="muted">Venue: {{ match.venue }}</p>
-          {% endif %}
-
-        </article>
-
-        {% endfor %}
-
-      {% else %}
-
-        <p class="notice">
-          No live matches available right now. Please check again later.
-        </p>
-
-      {% endif %}
-
-    </div>
-
-  </section>
-
-  <!-- 2. MATCH RESULTS -->
-
-  <section class="section" id="results">
-
-    <div class="section-heading">
-
-      <div>
-        <span class="eyebrow">COMPLETED GAMES</span>
-        <h2>Latest Match Results</h2>
-      </div>
-
-      <span class="muted">Final Scores</span>
-
-    </div>
-
-    <div class="match-grid">
-
-      {% if results %}
-
-        {% for match in results %}
-
-        <article class="match-card">
-
-          <div class="match-top">
-
-            <span>{{ match.event }}</span>
-
-            <span class="result-badge">RESULT</span>
-
-          </div>
-
-          <h3>{{ match.teams }}</h3>
-
-          <p class="match-score">
-            {{ match.score }}
-          </p>
-
-          {% if match.winner %}
-          <p class="muted">
-            Winner: {{ match.winner }}
-          </p>
-          {% endif %}
-
-          <p class="muted">
-            {{ match.status }}
-          </p>
-
-          {% if match.venue %}
-          <p class="muted">Venue: {{ match.venue }}</p>
-          {% endif %}
-
-        </article>
-
-        {% endfor %}
-
-      {% else %}
-
-        <p class="notice">
-          No completed match results available right now.
-          Please check again later.
-        </p>
-
-      {% endif %}
-
-    </div>
-
-  </section>
-
-  <!-- 3. UPCOMING INTERNATIONAL MATCHES -->
-
-  <section class="section" id="upcoming">
-
-    <div class="section-heading">
-
-      <div>
-        <span class="eyebrow">SAVE THE DATE</span>
-        <h2>Upcoming International Matches</h2>
-      </div>
-
-      <span class="muted">Upcoming Fixtures</span>
-
-    </div>
-
-    <div class="match-grid">
-
-      {% if upcoming_matches %}
-
-        {% for match in upcoming_matches %}
-
-        <article class="match-card">
-
-          <div class="match-top">
-
-            <span>{{ match.event }}</span>
-
-            <span class="upcoming-badge">UPCOMING</span>
-
-          </div>
-
-          <h3>{{ match.teams }}</h3>
-
-          <p class="match-score">
-            {{ match.date }}
-          </p>
-
-          <p class="muted">
-            {{ match.status }}
-          </p>
-
-          {% if match.venue %}
-          <p class="muted">
-            Venue: {{ match.venue }}
-          </p>
-          {% endif %}
-
-        </article>
-
-        {% endfor %}
-
-      {% else %}
-
-        <p class="notice">
-          No upcoming international matches available right now.
-          Please check again later.
-        </p>
-
-      {% endif %}
-
-    </div>
-
-  </section>
-
-  <!-- 4. TOP CRICKET STORIES -->
-
-  <section class="section" id="latest">
-
-    <div class="section-heading">
-
-      <div>
-        <span class="eyebrow">THE LATEST</span>
-        <h2>Top Cricket Stories</h2>
-      </div>
-
-      <label class="search">
-        <span>⌕</span>
-        <input id="newsSearch" type="search" placeholder="Search news...">
-      </label>
-
-    </div>
-
-    <div class="filters" role="group" aria-label="Filter stories">
-
-      <button class="filter active" data-filter="ALL">All stories</button>
-
-      <button class="filter" data-filter="INDIA">India</button>
-
-      <button class="filter" data-filter="IPL">IPL</button>
-
-      <button class="filter" data-filter="INTERNATIONAL">International</button>
-
-      <button class="filter" data-filter="FEATURES">Features</button>
-
-    </div>
-
-    <div class="news-grid" id="newsGrid">
-
-      {% for item in articles %}
-
-      <article
-        class="news-card"
-        data-category="{{ item.category }}"
-        data-title="{{ item.title|lower }}"
-      >
-
-        <a class="news-image" href="/article/{{ item.id }}">
-
-          <img
-            src="{{ item.image }}"
-            alt="Cricket story image"
-            loading="lazy"
-          >
-
-          <span>{{ item.category }}</span>
-
-        </a>
-
-        <div class="news-content">
-
-          <small>{{ item.date }}</small>
-
-          <h3>
-            <a href="/article/{{ item.id }}">
-              {{ item.title }}
+            <h1>
+                Every story.<br>
+                <em>Every innings.</em>
+            </h1>
+
+            <p>
+                Your home for cricket news, team updates,
+                match reports and stories from around the game.
+            </p>
+
+            <a class="primary-btn" href="#latest">
+                Explore latest news <b>→</b>
             </a>
-          </h3>
-
-          <p>{{ item.summary }}</p>
-
-          <a class="read-more" href="/article/{{ item.id }}">
-            Read story →
-          </a>
 
         </div>
 
-      </article>
+        <div class="hero-art">
 
-      {% endfor %}
+            <div class="hero-ball">🏏</div>
 
-    </div>
+            <div class="hero-stamp">
+                THE GAME<br>WE LOVE
+            </div>
 
-    <p class="empty-state" id="emptyState" hidden>
-      No stories match your search.
-    </p>
+        </div>
 
-  </section>
+    </section>
 
-  <!-- NEWSLETTER -->
 
-  <section class="newsletter">
+    <!-- LIVE MATCHES -->
 
-    <div>
+    <section class="section" id="matches">
 
-      <span class="eyebrow">STAY IN THE GAME</span>
+        <div class="section-heading">
 
-      <h2>Cricket stories, all in one place.</h2>
+            <div>
+                <span class="eyebrow">FOLLOW THE GAME</span>
+                <h2>Live Match Centre</h2>
+            </div>
 
-      <p>Follow FB CRICKET for the latest updates.</p>
+            <span class="muted">Cricket Live Scores</span>
 
-    </div>
+        </div>
 
-    <a class="primary-btn" href="/contact">
-      Contact us <b>→</b>
-    </a>
+        <div class="match-grid">
 
-  </section>
+            {% for match in matches|default([], true) %}
+
+                <article class="match-card">
+
+                    <div class="match-top">
+
+                        <span>{{ match.event|default('Cricket Match') }}</span>
+
+                        <span class="live-badge">
+                            <span class="live-dot"></span>
+                            LIVE
+                        </span>
+
+                    </div>
+
+                    <h3>{{ match.teams|default('Teams unavailable') }}</h3>
+
+                    <p class="match-score">
+                        {{ match.score|default('Score unavailable') }}
+                    </p>
+
+                    <p class="muted">
+                        {{ match.status|default('Match in progress') }}
+                    </p>
+
+                    {% if match.venue|default('', true) %}
+                        <p class="muted">
+                            Venue: {{ match.venue }}
+                        </p>
+                    {% endif %}
+
+                </article>
+
+            {% else %}
+
+                <p class="notice">
+                    No live matches available right now.
+                    Please check again later.
+                </p>
+
+            {% endfor %}
+
+        </div>
+
+    </section>
+
+
+    <!-- MATCH RESULTS -->
+
+    <section class="section" id="results">
+
+        <div class="section-heading">
+
+            <div>
+                <span class="eyebrow">COMPLETED GAMES</span>
+                <h2>Latest Match Results</h2>
+            </div>
+
+            <span class="muted">Final Scores</span>
+
+        </div>
+
+        <div class="match-grid">
+
+            {% for match in results|default([], true) %}
+
+                <article class="match-card">
+
+                    <div class="match-top">
+
+                        <span>{{ match.event|default('Cricket Match') }}</span>
+
+                        <span class="result-badge">
+                            RESULT
+                        </span>
+
+                    </div>
+
+                    <h3>{{ match.teams|default('Teams unavailable') }}</h3>
+
+                    <p class="match-score">
+                        {{ match.score|default('Score unavailable') }}
+                    </p>
+
+                    {% if match.winner|default('', true) %}
+                        <p class="muted">
+                            Winner: {{ match.winner }}
+                        </p>
+                    {% endif %}
+
+                    <p class="muted">
+                        {{ match.status|default('Match completed') }}
+                    </p>
+
+                    {% if match.venue|default('', true) %}
+                        <p class="muted">
+                            Venue: {{ match.venue }}
+                        </p>
+                    {% endif %}
+
+                </article>
+
+            {% else %}
+
+                <p class="notice">
+                    No completed match results available right now.
+                </p>
+
+            {% endfor %}
+
+        </div>
+
+    </section>
+
+
+    <!-- UPCOMING MATCHES -->
+
+    <section class="section" id="upcoming">
+
+        <div class="section-heading">
+
+            <div>
+                <span class="eyebrow">SAVE THE DATE</span>
+                <h2>Upcoming International Matches</h2>
+            </div>
+
+            <span class="muted">Upcoming Fixtures</span>
+
+        </div>
+
+        <div class="match-grid">
+
+            {% for match in upcoming_matches|default([], true) %}
+
+                <article class="match-card">
+
+                    <div class="match-top">
+
+                        <span>{{ match.event|default('International Cricket') }}</span>
+
+                        <span class="upcoming-badge">
+                            UPCOMING
+                        </span>
+
+                    </div>
+
+                    <h3>{{ match.teams|default('Teams unavailable') }}</h3>
+
+                    <p class="match-score">
+                        {{ match.date|default('Date to be announced') }}
+                    </p>
+
+                    <p class="muted">
+                        {{ match.status|default('Scheduled') }}
+                    </p>
+
+                    {% if match.venue|default('', true) %}
+                        <p class="muted">
+                            Venue: {{ match.venue }}
+                        </p>
+                    {% endif %}
+
+                </article>
+
+            {% else %}
+
+                <p class="notice">
+                    No upcoming international matches available right now.
+                    Please check again later.
+                </p>
+
+            {% endfor %}
+
+        </div>
+
+    </section>
+
+
+    <!-- TOP CRICKET STORIES -->
+
+    <section class="section" id="latest">
+
+        <div class="section-heading">
+
+            <div>
+                <span class="eyebrow">THE LATEST</span>
+                <h2>Top Cricket Stories</h2>
+            </div>
+
+            <label class="search">
+
+                <span>⌕</span>
+
+                <input
+                    id="newsSearch"
+                    type="search"
+                    placeholder="Search news..."
+                    aria-label="Search cricket news"
+                >
+
+            </label>
+
+        </div>
+
+
+        <!-- CATEGORY FILTERS -->
+
+        <div class="filters" role="group" aria-label="Filter stories">
+
+            <button class="filter active" data-filter="ALL" type="button">
+                All stories
+            </button>
+
+            <button class="filter" data-filter="INDIA" type="button">
+                India
+            </button>
+
+            <button class="filter" data-filter="IPL" type="button">
+                IPL
+            </button>
+
+            <button class="filter" data-filter="INTERNATIONAL" type="button">
+                International
+            </button>
+
+            <button class="filter" data-filter="FEATURES" type="button">
+                Features
+            </button>
+
+        </div>
+
+
+        <!-- NEWS GRID -->
+
+        <div class="news-grid" id="newsGrid">
+
+            {% for item in articles|default([], true) %}
+
+                <article
+                    class="news-card"
+                    data-category="{{ item.category|default('GENERAL')|upper }}"
+                    data-title="{{ item.title|default('')|lower }}"
+                >
+
+                    <a class="news-image"
+                       href="/article/{{ item.id }}">
+
+                        <img
+                            src="{{ item.image|default(url_for('static', filename='images/fb-cricket-logo.png')) }}"
+                            alt="{{ item.title|default('Cricket story') }}"
+                            loading="lazy"
+                        >
+
+                        <span>
+                            {{ item.category|default('CRICKET') }}
+                        </span>
+
+                    </a>
+
+
+                    <div class="news-content">
+
+                        <small>
+                            {{ item.date|default('Latest update') }}
+                        </small>
+
+                        <h3>
+
+                            <a href="/article/{{ item.id }}">
+                                {{ item.title|default('Cricket News') }}
+                            </a>
+
+                        </h3>
+
+                        <p>
+                            {{ item.summary|default('Read the latest cricket updates and stories on FB CRICKET.') }}
+                        </p>
+
+                        <a class="read-more"
+                           href="/article/{{ item.id }}">
+
+                            Read story →
+
+                        </a>
+
+                    </div>
+
+                </article>
+
+            {% else %}
+
+                <p class="notice">
+                    No cricket stories available right now.
+                    Please check again later.
+                </p>
+
+            {% endfor %}
+
+        </div>
+
+
+        <!-- EMPTY SEARCH MESSAGE -->
+
+        <p class="empty-state" id="emptyState" hidden>
+            No stories match your search.
+        </p>
+
+    </section>
+
+
+    <!-- IPL SECTION -->
+
+    <section class="section" id="ipl">
+
+        <div class="section-heading">
+
+            <div>
+                <span class="eyebrow">INDIAN PREMIER LEAGUE</span>
+                <h2>IPL Cricket Updates</h2>
+            </div>
+
+        </div>
+
+        <p class="muted">
+            Follow IPL news, team updates, player performances
+            and tournament stories on FB CRICKET.
+        </p>
+
+        <a class="primary-btn" href="/#latest">
+            Explore IPL stories →
+        </a>
+
+    </section>
+
+
+    <!-- INTERNATIONAL SECTION -->
+
+    <section class="section" id="international">
+
+        <div class="section-heading">
+
+            <div>
+                <span class="eyebrow">AROUND THE WORLD</span>
+                <h2>International Cricket</h2>
+            </div>
+
+        </div>
+
+        <p class="muted">
+            Get updates about international cricket teams,
+            tournaments, series and match reports.
+        </p>
+
+        <a class="primary-btn" href="/#latest">
+            Explore international stories →
+        </a>
+
+    </section>
+
+
+    <!-- NEWSLETTER -->
+
+    <section class="newsletter">
+
+        <div>
+
+            <span class="eyebrow">
+                STAY IN THE GAME
+            </span>
+
+            <h2>
+                Cricket stories, all in one place.
+            </h2>
+
+            <p>
+                Follow FB CRICKET for the latest updates.
+            </p>
+
+        </div>
+
+        <a class="primary-btn" href="/contact">
+            Contact us <b>→</b>
+        </a>
+
+    </section>
 
 </main>
+
 
 <!-- FOOTER -->
 
 <footer>
 
-  <div class="footer-brand">
-    FB <span>CRICKET</span>
-  </div>
+    <div class="footer-brand">
+        FB <span>CRICKET</span>
+    </div>
 
-  <p>Independent cricket news and stories.</p>
+    <p>
+        Independent cricket news and stories.
+    </p>
 
-  <div class="footer-links">
+    <div class="footer-links">
 
-    <a href="/about">About</a>
+        <a href="/about">About</a>
 
-    <a href="/contact">Contact</a>
+        <a href="/contact">Contact</a>
 
-    <a href="/privacy">Privacy Policy</a>
+        <a href="/privacy">Privacy Policy</a>
 
-  </div>
+    </div>
 
-  <small>© 2027 FB CRICKET. All rights reserved.</small>
+    <small>
+        © 2027 FB CRICKET. All rights reserved.
+    </small>
 
 </footer>
 
+
+<!-- JAVASCRIPT -->
+
 <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+
+<script>
+
+// MOBILE MENU
+
+const menuToggle = document.getElementById("menuToggle");
+const mainNav = document.getElementById("mainNav");
+
+if (menuToggle && mainNav) {
+
+    menuToggle.addEventListener("click", function () {
+
+        mainNav.classList.toggle("show");
+
+        const isOpen = mainNav.classList.contains("show");
+
+        menuToggle.setAttribute("aria-expanded", isOpen);
+
+    });
+
+    mainNav.querySelectorAll("a").forEach(function(link) {
+
+        link.addEventListener("click", function() {
+
+            mainNav.classList.remove("show");
+
+            menuToggle.setAttribute("aria-expanded", "false");
+
+        });
+
+    });
+
+}
+
+
+// NEWS SEARCH AND FILTER
+
+const searchInput = document.getElementById("newsSearch");
+
+const filterButtons = document.querySelectorAll(".filter");
+
+const newsCards = document.querySelectorAll(".news-card");
+
+const emptyState = document.getElementById("emptyState");
+
+let selectedCategory = "ALL";
+
+
+function filterNews() {
+
+    const searchText = searchInput.value.toLowerCase().trim();
+
+    let visibleCount = 0;
+
+    newsCards.forEach(function(card) {
+
+        const category = card.dataset.category.toUpperCase();
+
+        const title = card.dataset.title.toLowerCase();
+
+        const content = card.textContent.toLowerCase();
+
+        const categoryMatch =
+            selectedCategory === "ALL" ||
+            category === selectedCategory;
+
+        const searchMatch =
+            title.includes(searchText) ||
+            content.includes(searchText);
+
+        if (categoryMatch && searchMatch) {
+
+            card.style.display = "";
+
+            visibleCount++;
+
+        } else {
+
+            card.style.display = "none";
+
+        }
+
+    });
+
+    if (emptyState) {
+
+        emptyState.hidden = visibleCount !== 0;
+
+    }
+
+}
+
+
+// SEARCH EVENT
+
+if (searchInput) {
+
+    searchInput.addEventListener("input", filterNews);
+
+}
+
+
+// CATEGORY FILTER EVENT
+
+filterButtons.forEach(function(button) {
+
+    button.addEventListener("click", function() {
+
+        filterButtons.forEach(function(btn) {
+
+            btn.classList.remove("active");
+
+        });
+
+        button.classList.add("active");
+
+        selectedCategory = button.dataset.filter;
+
+        filterNews();
+
+    });
+
+});
+
+</script>
 
 </body>
 </html>
