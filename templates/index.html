@@ -44,8 +44,18 @@
       {% for match in matches %}
       <article class="match-card">
         <div class="match-top">
-          <span>{{ match.event }}</span>
-          <span class="dot"></span>
+  <span>{{ match.event }}</span>
+
+  {% if match.match_state == "LIVE" %}
+    <span class="live-badge">
+      <span class="live-dot"></span>
+      LIVE
+    </span>
+  {% elif match.match_state == "RESULT" %}
+    <span class="result-badge">RESULT</span>
+  {% else %}
+    <span class="upcoming-badge">UPCOMING</span>
+  {% endif %}
         </div>
         <h3>{{ match.teams }}</h3>
         <p class="match-score">{{ match.score }}</p>
