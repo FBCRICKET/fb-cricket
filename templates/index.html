@@ -30,7 +30,8 @@
   <nav id="mainNav">
     <a class="active" href="/">Home</a>
     <a href="/#latest">Latest News</a>
-    <a href="/#matches">Match Centre</a>
+    <a href="/#matches">Live Matches</a>
+    <a href="/#results">Match Results</a>
     <a href="/#upcoming">Upcoming Matches</a>
     <a href="/#ipl">IPL</a>
     <a href="/#international">International</a>
@@ -80,7 +81,7 @@
   </section>
 
 
-  <!-- LIVE MATCH CENTRE -->
+  <!-- 1. LIVE MATCHES -->
 
   <section class="section" id="matches">
 
@@ -107,22 +108,10 @@
 
             <span>{{ match.event }}</span>
 
-            {% if match.match_state == "LIVE" %}
-
-              <span class="live-badge">
-                <span class="live-dot"></span>
-                LIVE
-              </span>
-
-            {% elif match.match_state == "RESULT" %}
-
-              <span class="result-badge">RESULT</span>
-
-            {% else %}
-
-              <span class="upcoming-badge">UPCOMING</span>
-
-            {% endif %}
+            <span class="live-badge">
+              <span class="live-dot"></span>
+              LIVE
+            </span>
 
           </div>
 
@@ -149,7 +138,66 @@
   </section>
 
 
-  <!-- UPCOMING INTERNATIONAL MATCHES -->
+  <!-- 2. MATCH RESULTS -->
+
+  <section class="section" id="results">
+
+    <div class="section-heading">
+
+      <div>
+        <span class="eyebrow">COMPLETED GAMES</span>
+        <h2>Latest Match Results</h2>
+      </div>
+
+      <span class="muted">Final Scores</span>
+
+    </div>
+
+    <div class="match-grid">
+
+      {% if results %}
+
+        {% for match in results %}
+
+        <article class="match-card">
+
+          <div class="match-top">
+
+            <span>{{ match.event }}</span>
+
+            <span class="result-badge">RESULT</span>
+
+          </div>
+
+          <h3>{{ match.teams }}</h3>
+
+          <p class="match-score">
+            {{ match.score }}
+          </p>
+
+          <p class="muted">
+            {{ match.status }}
+          </p>
+
+        </article>
+
+        {% endfor %}
+
+      {% else %}
+
+        <p class="notice">
+          No completed match results available right now.
+          Please check again later.
+        </p>
+
+      {% endif %}
+
+    </div>
+
+  </section>
+
+
+  <!-- 3. UPCOMING INTERNATIONAL MATCHES -->
 
   <section class="section" id="upcoming">
 
@@ -208,7 +256,7 @@
   </section>
 
 
-  <!-- TOP CRICKET STORIES -->
+  <!-- 4. TOP CRICKET STORIES -->
 
   <section class="section" id="latest">
 
@@ -336,7 +384,7 @@
 
   </div>
 
-  <small>© 2026 FB CRICKET. All rights reserved.</small>
+  <small>© 2027 FB CRICKET. All rights reserved.</small>
 
 </footer>
 
