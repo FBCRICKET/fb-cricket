@@ -11,6 +11,7 @@ from flask import Flask, render_template, jsonify, abort
 
 app = Flask(__name__)
 
+
 # ---------------------------------
 # CRICKET NEWS ARTICLES
 # ---------------------------------
@@ -71,17 +72,40 @@ UPCOMING_CACHE = {
     "matches": []
 }
 
-UPCOMING_CACHE_SECONDS = 21600
+UPCOMING_CACHE_SECONDS = 1800
 
 
 # ---------------------------------
-# HELPER FUNCTION
+# HELPER FUNCTIONS
 # ---------------------------------
 
 def api_bool(value):
     return value is True or str(value).strip().lower() in (
         "true", "1", "yes"
     )
+
+
+def parse_match_date(value):
+    if not value:
+        return None
+
+    try:
+        date_text = str(value).strip()
+
+        if date_text.endswith("Z"):
+            date_text = date_text[:-1] + "+00:00"
+
+        match_time = datetime.fromisoformat(date_text)
+
+        if match_time.tzinfo is None:
+            match_time = match_time.replace(
+                tzinfo=timezone.utc
+            )
+
+        return match_time.astimezone(timezone.utc)
+
+    except (ValueError, TypeError):
+        return None
 
 
 # ---------------------------------
@@ -93,6 +117,7 @@ def get_live_matches():
     api_key = os.environ.get("CRICKET_API_KEY")
 
     if not api_key:
+        app.logger.error("CRICKET_API_KEY is missing")
         return []
 
     if time.time() - CACHE["time"] < CACHE_SECONDS:
@@ -116,6 +141,7 @@ def get_live_matches():
             result = json.loads(response.read().decode("utf-8"))
 
         if result.get("status") != "success":
+            app.logger.error("Live matches API error: %s", result)
             return CACHE["matches"]
 
         matches = []
@@ -136,10 +162,12 @@ def get_live_matches():
                     f"{team}: {runs}/{wickets} ({overs} overs)"
                 )
 
-            teams = item.get("teams", [])
+            teams = item.get("teams") or []
 
-            team_text = " vs ".join(teams) if teams else item.get(
-                "name", "Cricket match"
+            team_text = (
+                " vs ".join(teams)
+                if teams
+                else item.get("name", "Cricket match")
             )
 
             started = api_bool(item.get("matchStarted"))
@@ -168,13 +196,22 @@ def get_live_matches():
             matches.append({
                 "teams": team_text,
                 "event": item.get("matchType", "Cricket match"),
-                "score": " | ".join(score_text) if score_text else "Score not available",
+                "score": (
+                    " | ".join(score_text)
+                    if score_text
+                    else "Score not available"
+                ),
                 "status": item.get("status", "Match information"),
                 "match_state": match_state
             })
 
         CACHE["matches"] = matches
         CACHE["time"] = time.time()
+
+        app.logger.info(
+            "Live matches loaded: %s",
+            len(matches)
+        )
 
         return matches
 
@@ -194,6 +231,7 @@ def get_upcoming_matches():
     api_key = os.environ.get("CRICKET_API_KEY")
 
     if not api_key:
+        app.logger.error("CRICKET_API_KEY is missing")
         return []
 
     if time.time() - UPCOMING_CACHE["time"] < UPCOMING_CACHE_SECONDS:
@@ -217,10 +255,9 @@ def get_upcoming_matches():
             result = json.loads(response.read().decode("utf-8"))
 
         if result.get("status") != "success":
-            app.logger.error("Upcoming matches API returned an unsuccessful status")
+            app.logger.error("Upcoming matches API error: %s", result)
             return UPCOMING_CACHE["matches"]
 
-        # Recognised international national teams.
         international_teams = {
             "india",
             "australia",
@@ -239,7 +276,9 @@ def get_upcoming_matches():
             "nepal",
             "united states",
             "united states of america",
+            "usa",
             "united arab emirates",
+            "uae",
             "namibia",
             "oman",
             "canada",
@@ -262,16 +301,14 @@ def get_upcoming_matches():
 
             teams = item.get("teams") or []
 
-            if len(teams) < 2:
+            if len(teams) != 2:
                 continue
 
-            # Check that the teams are recognised national teams.
             recognised = []
 
             for team in teams:
 
                 name = str(team).strip().lower()
-
                 name = name.replace(" women", "").strip()
 
                 recognised.append(
@@ -281,36 +318,20 @@ def get_upcoming_matches():
             if not all(recognised):
                 continue
 
-            # Read match date.
             match_date = (
                 item.get("dateTimeGMT")
                 or item.get("date")
             )
 
-            if not match_date:
-                continue
+            match_time = parse_match_date(match_date)
 
-            try:
-
-                match_time = datetime.fromisoformat(
-                    str(match_date).replace("Z", "+00:00")
-                )
-
-                if match_time.tzinfo is None:
-                    match_time = match_time.replace(
-                        tzinfo=timezone.utc
-                    )
-
-            except ValueError:
-
+            if match_time is None:
                 app.logger.warning(
-                    "Could not read match date: %s",
+                    "Could not read fixture date: %s",
                     match_date
                 )
-
                 continue
 
-            # Only future matches.
             if match_time <= now:
                 continue
 
@@ -319,23 +340,31 @@ def get_upcoming_matches():
                 "event": item.get("matchType", "Cricket"),
                 "date": item.get("date", ""),
                 "dateTimeGMT": item.get("dateTimeGMT", ""),
-                "venue": item.get("venue", "Venue not available"),
-                "status": item.get("status", "Match not started")
+                "venue": item.get("venue") or "Venue not available",
+                "status": item.get("status") or "Match not started"
             })
 
-        # Arrange fixtures by date.
         upcoming.sort(
-            key=lambda match: match["dateTimeGMT"] or match["date"]
+            key=lambda match: (
+                match["dateTimeGMT"] or match["date"]
+            )
         )
 
         UPCOMING_CACHE["matches"] = upcoming
         UPCOMING_CACHE["time"] = time.time()
 
+        app.logger.info(
+            "Upcoming international matches found: %s",
+            len(upcoming)
+        )
+
         return upcoming
 
     except Exception:
 
-        app.logger.exception("Upcoming matches API request failed")
+        app.logger.exception(
+            "Upcoming matches API request failed"
+        )
 
         return UPCOMING_CACHE["matches"]
 
@@ -461,4 +490,8 @@ def privacy():
 # ---------------------------------
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(
+        host="0.0.0.0",
+        port=int(os.environ.get("PORT", 5000)),
+        debug=False
+    )
