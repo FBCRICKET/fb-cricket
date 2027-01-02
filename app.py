@@ -44,6 +44,10 @@ ARTICLES = [
 CACHE = {"time": 0, "matches": []}
 CACHE_SECONDS = 1800
 
+def api_bool(value):
+    return value is True or str(value).strip().lower() in (
+        "true", "1", "yes"
+    )
 def get_live_matches():
     api_key = os.environ.get("CRICKET_API_KEY")
 
