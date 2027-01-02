@@ -68,7 +68,7 @@ UPCOMING_CACHE_SECONDS = 1800
 
 
 # ---------------------------------
-# UPCOMING INTERNATIONAL FIXTURES
+# UPCOMING FIXTURE FALLBACK
 # ---------------------------------
 
 FALLBACK_FIXTURES = [
@@ -203,10 +203,10 @@ def parse_match_date(value):
 
 
 # ---------------------------------
-# LIVE MATCHES
+# FETCH LIVE AND COMPLETED MATCHES
 # ---------------------------------
 
-def get_live_matches():
+def get_all_matches():
 
     if time.time() - CACHE["time"] < CACHE_SECONDS:
         return CACHE["matches"]
@@ -215,7 +215,7 @@ def get_live_matches():
 
     if not api_key:
         app.logger.error("CRICKET_API_KEY is missing")
-        return []
+        return CACHE["matches"]
 
     try:
         params = urllib.parse.urlencode({
@@ -234,7 +234,7 @@ def get_live_matches():
             result = json.loads(response.read().decode("utf-8"))
 
         if result.get("status") != "success":
-            app.logger.error("Live API error: %s", result)
+            app.logger.error("Cricket API error: %s", result)
             return CACHE["matches"]
 
         matches = []
@@ -245,6 +245,7 @@ def get_live_matches():
             score_text = []
 
             for inning in scores:
+
                 team = inning.get("inning", inning.get("Team", ""))
                 runs = inning.get("r", inning.get("Runs", 0))
                 wickets = inning.get("w", inning.get("Wickets", 0))
@@ -264,11 +265,16 @@ def get_live_matches():
 
             started = api_bool(item.get("matchStarted"))
             ended = api_bool(item.get("matchEnded"))
+
             status_text = str(item.get("status", "")).lower()
 
             result_words = (
-                "won by", "draw", "no result",
-                "abandoned", "cancelled", "match tied"
+                "won by",
+                "draw",
+                "no result",
+                "abandoned",
+                "cancelled",
+                "match tied"
             )
 
             if ended or any(word in status_text for word in result_words):
@@ -281,7 +287,11 @@ def get_live_matches():
             matches.append({
                 "teams": team_text,
                 "event": item.get("matchType", "Cricket match"),
-                "score": " | ".join(score_text) if score_text else "Score not available",
+                "score": (
+                    " | ".join(score_text)
+                    if score_text
+                    else "Score not available"
+                ),
                 "status": item.get("status", "Match information"),
                 "match_state": match_state
             })
@@ -289,13 +299,37 @@ def get_live_matches():
         CACHE["matches"] = matches
         CACHE["time"] = time.time()
 
-        app.logger.info("Live matches loaded: %s", len(matches))
+        app.logger.info("All matches loaded: %s", len(matches))
 
         return matches
 
     except Exception:
-        app.logger.exception("Live API request failed")
+        app.logger.exception("Cricket API request failed")
         return CACHE["matches"]
+
+
+# ---------------------------------
+# LIVE MATCHES
+# ---------------------------------
+
+def get_live_matches():
+
+    return [
+        match for match in get_all_matches()
+        if match["match_state"] == "LIVE"
+    ]
+
+
+# ---------------------------------
+# MATCH RESULTS
+# ---------------------------------
+
+def get_match_results():
+
+    return [
+        match for match in get_all_matches()
+        if match["match_state"] == "RESULT"
+    ]
 
 
 # ---------------------------------
@@ -304,14 +338,12 @@ def get_live_matches():
 
 def get_upcoming_matches():
 
-    # Return cached matches if cache is still valid.
     if time.time() - UPCOMING_CACHE["time"] < UPCOMING_CACHE_SECONDS:
         return UPCOMING_CACHE["matches"]
 
     api_key = os.environ.get("CRICKET_API_KEY")
     api_matches = []
 
-    # Try to get fixtures from CricAPI.
     if api_key:
         try:
             params = urllib.parse.urlencode({
@@ -360,13 +392,9 @@ def get_upcoming_matches():
                         "status": item.get("status") or "Match not started"
                     })
 
-            else:
-                app.logger.error("Upcoming API error: %s", result)
-
         except Exception:
             app.logger.exception("Upcoming API request failed")
 
-    # Add the fallback fixtures even if the API returns no matches.
     combined = []
     seen = set()
 
@@ -402,14 +430,10 @@ def get_upcoming_matches():
         )
     )
 
-    # Save the final list in cache.
     UPCOMING_CACHE["matches"] = combined
     UPCOMING_CACHE["time"] = time.time()
 
-    app.logger.info(
-        "Upcoming matches displayed: %s",
-        len(combined)
-    )
+    app.logger.info("Upcoming matches displayed: %s", len(combined))
 
     return combined
 
@@ -422,18 +446,20 @@ def get_upcoming_matches():
 def home():
 
     matches = get_live_matches()
+    results = get_match_results()
     upcoming_matches = get_upcoming_matches()
 
     return render_template(
         "index.html",
         articles=ARTICLES,
         matches=matches,
+        results=results,
         upcoming_matches=upcoming_matches
     )
 
 
 # ---------------------------------
-# LIVE SCORE API
+# LIVE SCORES API
 # ---------------------------------
 
 @app.route("/api/live-scores")
@@ -441,6 +467,18 @@ def live_scores():
 
     return jsonify({
         "matches": get_live_matches()
+    })
+
+
+# ---------------------------------
+# MATCH RESULTS API
+# ---------------------------------
+
+@app.route("/api/match-results")
+def match_results():
+
+    return jsonify({
+        "matches": get_match_results()
     })
 
 
@@ -471,7 +509,10 @@ def article(article_id):
     if item is None:
         abort(404)
 
-    return render_template("article.html", article=item)
+    return render_template(
+        "article.html",
+        article=item
+    )
 
 
 # ---------------------------------
