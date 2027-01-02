@@ -121,6 +121,10 @@
 
           <p class="muted">{{ match.status }}</p>
 
+          {% if match.venue %}
+          <p class="muted">Venue: {{ match.venue }}</p>
+          {% endif %}
+
         </article>
 
         {% endfor %}
@@ -175,9 +179,19 @@
             {{ match.score }}
           </p>
 
+          {% if match.winner %}
+          <p class="muted">
+            Winner: {{ match.winner }}
+          </p>
+          {% endif %}
+
           <p class="muted">
             {{ match.status }}
           </p>
+
+          {% if match.venue %}
+          <p class="muted">Venue: {{ match.venue }}</p>
+          {% endif %}
 
         </article>
 
@@ -235,8 +249,14 @@
           </p>
 
           <p class="muted">
+            {{ match.status }}
+          </p>
+
+          {% if match.venue %}
+          <p class="muted">
             Venue: {{ match.venue }}
           </p>
+          {% endif %}
 
         </article>
 
@@ -383,6 +403,14 @@
     <a href="/privacy">Privacy Policy</a>
 
   </div>
+
+  <p>
+    <a href="https://sportscore.com/"
+       target="_blank"
+       rel="noopener">
+      Powered by SportScore
+    </a>
+  </p>
 
   <small>© 2027 FB CRICKET. All rights reserved.</small>
 
